@@ -27,8 +27,8 @@ my check-in code, who is at the door) in one glance, without being taught.
 - Shared rules: copy `../backend/src/shared` into `src/shared` (Zod schemas, enums, permissions,
   money/date/phone helpers, **response types in `responses.ts`**). Don't redefine types by hand.
 - Secure storage for tokens: `expo-secure-store` (never AsyncStorage for tokens).
-- Camera / QR scanning: `expo-camera`. Push notifications: `expo-notifications` (the backend
-  part is not built yet, see "Coming from the backend").
+- Camera / QR scanning: `expo-camera`. Push notifications: `expo-notifications` (see "Push
+  notifications" for the backend contract).
 - Animations kept light: Reanimated only where it helps understanding (cards, sheets).
 - Theme: same colours as the web (Teal & Tangerine, `../frontend/src/styles/palettes.css`):
   `brand` (deep teal, structure, primary buttons), `pop` (tangerine, a **fill** for highlights,
@@ -92,9 +92,37 @@ claims to confirm) · **More**.
 On launch: no token → a welcome screen with two big choices, "I'm a member" and "I work at a gym".
 Remember the choice.
 
+## Push notifications (backend ready)
+
+- Register after sign-in, and again whenever the Expo token changes. The token must be an Expo
+  push token `ExponentPushToken[…]` (from `Notifications.getExpoPushTokenAsync({ projectId })`);
+  anything else → 400 `VALIDATION_FAILED`.
+  - Member: `POST /member-auth/push-device {token, platform: 'ios'|'android'}` (member token)
+    → `PushDeviceRegistered {id, platform, createdAt}`.
+  - Staff: `POST /auth/push-device {token, platform}` (staff token).
+  - Stop: `DELETE` the same path (optional body `{token}`). Sign-out / device revoke stops pushes
+    automatically (the device is tied to the session). Registering the same token again moves it
+    to the new session.
+- Android: create a notification channel with id `"default"` (backend sends `channelId: 'default'`,
+  sound `default`, priority high).
+- Payload: title = gym name (staff: e.g. "Aline Uwase says they paid"), body = message text,
+  `data` = `PushData {kind, tenantId, memberId?, messageId?, claimId?}`.
+  - Member kinds: `reminder.*` (expiring, expired, …), `claim.confirmed` / `claim.rejected`, etc.
+    Use `tenantId`/`memberId` to switch gym (`X-Member-Id`), then open Home or the inbox.
+  - Staff kind: `claim.new` (`claimId`) → open "payments to confirm"
+    (`GET /payment-claims/:id`; confirming needs `payments.record`).
+- Behaviour: when a member is signed in on the app, the gym's automatic messages go as a push
+  (free) instead of WhatsApp/SMS; if the push can't be delivered, WhatsApp/SMS goes out instead.
+  Gyms can turn this off (`tenant.pushFirst`).
+- Inbox: `GET /portal/messages` → `PortalMessage[] {id, channel: 'PUSH'|'WHATSAPP'|'SMS', kind,
+  body, sentAt, createdAt}`, last 90 days, newest first. Show as "Messages" under Me (or a bell
+  on Home).
+- Types: `PushDeviceRegistered`, `PushData`, `PortalMessage` in `src/shared/responses.ts`;
+  `pushDeviceSchema` in `src/shared/schemas.ts`.
+- Dev: the backend really sends through Expo, so a real device token gets real notifications.
+
 ## Coming from the backend (not built yet)
 
-- Device push tokens + sending push (with WhatsApp/SMS fallback).
 - A signed member QR that the app can show **offline** (today the QR code is issued by staff:
   `members/:id/qr-code`).
 - Queueing check-ins offline at the door.
