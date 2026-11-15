@@ -3,6 +3,19 @@
 One app for **gym members** and **gym staff**, built on the same REST API as the web app
 (`../frontend`) and the backend (`../backend`). Read this before writing code.
 
+## Run it
+
+```bash
+npm install
+cp .env.example .env.local   # set EXPO_PUBLIC_API_URL to your computer's LAN IP
+npx expo start               # scan the QR with Expo Go (same Wi-Fi as the backend)
+npm run typecheck
+npm run sync-shared          # re-copy ../backend/src/shared after backend changes
+```
+
+Code layout: screens in `src/app` (Expo Router), API client / auth / queries in `src/lib`,
+UI pieces in `src/components`, theme in `src/theme`, copied backend rules in `src/shared`.
+
 ## What matters most
 
 The users are Rwandan gym members and front-desk staff on mid-range Android phones, often on
@@ -39,7 +52,8 @@ my check-in code, who is at the door) in one glance, without being taught.
 - Base URL from config (`EXPO_PUBLIC_API_URL`, e.g. `http://<your-LAN-IP>:4000/api` in dev; a
   phone can't reach `localhost`).
 - Always send `X-Client: mobile`. Sign-in answers then include `token`; store it in SecureStore
-  and send `Authorization: Bearer <token>` on every request. Bearer clients need no CSRF header.
+  and send `Authorization: Bearer <token>` on every request. Requests without a Bearer token
+  (sign-in, code requests) need `X-Requested-With` (CSRF guard); the API client always sends it.
 - Errors are `{ code, message, fieldErrors?, ...extra }`. Switch on `code`, show `message`.
 - Lists are `{ items, total, page, pageSize }`.
 - `POST /payments` needs an `Idempotency-Key` header (one per user action).
@@ -121,10 +135,35 @@ Remember the choice.
   `pushDeviceSchema` in `src/shared/schemas.ts`.
 - Dev: the backend really sends through Expo, so a real device token gets real notifications.
 
+## Offline membership card (backend ready)
+
+A QR code that changes every 30 s and is made on the phone, with no network.
+
+1. Online: `GET /member-auth/cards` (member Bearer) → `MemberCards {serverTime, format: 'GPA1',
+   stepSeconds: 30, macLength: 16, validUntil, cards: (MemberMembership & {prefix, secret})[]}`,
+   one card per gym. Store the whole response in **SecureStore** (secrets are per-device
+   credentials) plus `offsetMs = Date.parse(serverTime) - Date.now()` at fetch time. Refetch on app
+   open / pull-to-refresh to update the status; the secret only changes with a new sign-in.
+2. Offline, every second (or when the step changes):
+   ```
+   step = Math.floor((Date.now() + offsetMs) / 1000 / stepSeconds)
+   mac  = base64url(HMAC-SHA256(base64urlDecode(secret), `${prefix}.${step}`)).slice(0, macLength)  // no padding
+   qr   = `${prefix}.${step}.${mac}`
+   ```
+   Use `@noble/hashes` (hmac + sha256, pure JS, works in Hermes). Reference:
+   `../backend/src/member-auth/member-card.ts` and `../backend/test/member-card.test.ts` (`codeFor`).
+   Add an app unit test with a fixed secret/prefix/time compared to the backend's output.
+3. Door: staff scan → `POST /attendance/check-in {qr}` (or `GET /attendance/status?qr=`). Codes are
+   accepted from 2 steps back to 1 ahead (~1 min). Errors: 404 `QR_EXPIRED` (screenshot / phone
+   clock far off → "Show your card again"), `QR_INVALID` with a message (device signed out, card
+   for another gym, phone number changed → sign in again).
+
+Card screen: big QR on white (error correction M, text is ~85 chars), brightness up
+(`expo-brightness`), gym logo + name, member name + number, status pill with "Updated 2 h ago" when
+offline, a thin 30 s countdown bar, and a gym switcher when there are several cards.
+
 ## Coming from the backend (not built yet)
 
-- A signed member QR that the app can show **offline** (today the QR code is issued by staff:
-  `members/:id/qr-code`).
 - Queueing check-ins offline at the door.
 
 Ask the backend session for contract changes instead of working around the API.

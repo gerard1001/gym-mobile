@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "GymPin",
+    "slug": "gympin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "rw.gympin.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1b6c74",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "rw.gympin.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "scheme": "gympin",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
