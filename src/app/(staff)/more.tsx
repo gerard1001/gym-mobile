@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { RefreshControl, View } from 'react-native';
+import { RefreshControl, Switch, View } from 'react-native';
 import { Button, Card, ErrorBox, Notice, Row, Screen, Text } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useDoor } from '@/lib/door';
 import { dayTime, timeAgo } from '@/lib/format';
 import { staffKeys, useStaffMe } from '@/lib/queries';
+import { useDoorSoundsSetting } from '@/lib/sounds';
 import type { MeResponse } from '@/shared';
 import { spacing, useColors } from '@/theme';
 
@@ -26,6 +27,7 @@ export default function More() {
   const c = useColors();
   const [confirmOut, setConfirmOut] = useState(false);
   const [showGyms, setShowGyms] = useState(false);
+  const [sounds, setSounds] = useDoorSoundsSetting();
 
   const switchGym = useMutation({
     mutationFn: async (tenantId: string) => {
@@ -80,6 +82,16 @@ export default function More() {
               Door list: {door.list.members.length} members, updated {timeAgo(Date.parse(door.list.generatedAt))}
             </Text>
           ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48 }}>
+            <Ionicons name={sounds ? 'volume-high' : 'volume-mute'} size={22} color={c.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '600' }}>Door sounds</Text>
+              <Text variant="small" muted>
+                Ding = OK, two beeps = check, buzz = stop
+              </Text>
+            </View>
+            <Switch value={sounds} onValueChange={setSounds} accessibilityLabel="Door sounds" trackColor={{ true: c.primary }} />
+          </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <Button title="Send now" icon="cloud-upload" kind="secondary" loading={door.syncing} disabled={!door.queue.length} onPress={() => void door.sync()} style={{ flex: 1 }} />
             <Button title="Update list" icon="refresh" kind="secondary" onPress={() => void door.refreshList()} style={{ flex: 1 }} />

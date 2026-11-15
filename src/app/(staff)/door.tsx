@@ -6,7 +6,7 @@ import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DoorResultView, type DoorResult } from '@/components/door-result';
+import { DoorResultView, needsDecision, resultTone, type DoorResult, type DoorTarget } from '@/components/door-result';
 import { StatusBadge } from '@/components/status';
 import { Button, Text } from '@/components/ui';
 import { api, isApiError } from '@/lib/api';
@@ -14,15 +14,14 @@ import { searchDoorList, findByCode } from '@/lib/door-code';
 import { useDoor } from '@/lib/door';
 import { clock, instantDate, timeAgo } from '@/lib/format';
 import { useCan, useStaffMe } from '@/lib/queries';
-import type { CheckInResponse, GlobalSearch, MembershipStatus } from '@/shared';
+import { playDoorSound, prepareDoorSounds } from '@/lib/sounds';
+import type { CheckInResponse, DoorView, GlobalSearch, MembershipStatus } from '@/shared';
 import { radius, spacing, TAP, type, useColors } from '@/theme';
 
 /** Online answers wait this long before falling back to the saved list. */
 const DOOR_TIMEOUT_MS = 6000;
-/** A good check-in goes back to scanning by itself. */
+/** A finished result goes back to scanning by itself. */
 const AUTO_NEXT_MS = 3500;
-
-type Target = { qr: string } | { memberId: string };
 
 interface Hit {
   id: string;
@@ -33,6 +32,13 @@ interface Hit {
   message: string | null;
 }
 
+/**
+ * The door, online first:
+ * - scan: GET /attendance/status; green → check in straight away; amber / red → staff decide.
+ * - search pick: always staff decide (a wrong tap must not record a visit).
+ * - no network: the saved door list, staff decide, the scan is queued.
+ * Nothing is recorded before staff choose, except a green scan.
+ */
 export default function Door() {
   const can = useCan();
   const me = useStaffMe();
@@ -49,6 +55,10 @@ export default function Door() {
   const autoNext = useRef<ReturnType<typeof setTimeout> | null>(null);
   const branchId = me.data?.branch?.id;
 
+  useEffect(() => {
+    void prepareDoorSounds();
+  }, []);
+
   const done = useCallback(() => {
     if (autoNext.current) clearTimeout(autoNext.current);
     setResult(null);
@@ -57,46 +67,134 @@ export default function Door() {
   }, []);
 
   const show = useCallback(
-    (r: DoorResult) => {
+    (r: DoorResult, opts: { sound?: boolean } = {}) => {
       setResult(r);
-      const good = (r.kind === 'online' && r.res.outcome !== 'REFUSED' && !r.res.warning) || (r.kind === 'queued' && r.letIn);
-      const bad = (r.kind === 'online' && r.res.outcome === 'REFUSED') || r.kind === 'error' || (r.kind === 'offline' && r.member?.blocked);
-      void Haptics.notificationAsync(good ? Haptics.NotificationFeedbackType.Success : bad ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Warning);
+      const tone = resultTone(r);
+      if (opts.sound !== false) {
+        if (tone === 'go') playDoorSound('ok');
+        else if (tone === 'warn') playDoorSound('check');
+        else if (tone === 'stop') playDoorSound('stop');
+      }
+      void Haptics.notificationAsync(
+        tone === 'go' ? Haptics.NotificationFeedbackType.Success : tone === 'stop' ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Warning,
+      );
       if (autoNext.current) clearTimeout(autoNext.current);
-      if (good) autoNext.current = setTimeout(done, AUTO_NEXT_MS);
+      if (!needsDecision(r) && r.kind !== 'error') autoNext.current = setTimeout(done, AUTO_NEXT_MS);
     },
     [done],
   );
 
-  /** Online first; no network → the saved door list. */
-  const checkIn = useCallback(
-    async (target: Target, override?: string) => {
+  const showOffline = useCallback(
+    (target: DoorTarget) => {
+      door.markOnline(false);
+      const list = door.list;
+      const member = list ? ('qr' in target ? findByCode(list, target.qr) : (list.members.find((m) => m.id === target.memberId) ?? null)) : null;
+      show({ kind: 'offline', member, target });
+    },
+    [door, show],
+  );
+
+  const showError = useCallback(
+    (e: unknown) => {
+      if (isApiError(e) && e.code === 'QR_EXPIRED') {
+        show({ kind: 'error', title: 'Old code', message: 'This code has expired (a screenshot, or the phone clock is wrong). Ask them to open their card again.' });
+      } else if (isApiError(e) && e.code === 'QR_INVALID') {
+        show({ kind: 'error', title: 'Card not valid', message: `${e.message}. Ask them to sign in to the app again, or search by name.` });
+      } else {
+        show({ kind: 'error', title: 'Problem', message: isApiError(e) ? e.message : 'Something went wrong. Try again.' });
+      }
+    },
+    [show],
+  );
+
+  /** POST /attendance/check-in: records the visit (or, without an override, a refused attempt). */
+  const record = useCallback(
+    (target: DoorTarget, override?: string) =>
+      api<CheckInResponse>('/attendance/check-in', {
+        body: { ...target, ...(branchId ? { branchId } : {}), ...(override ? { override: { reason: override } } : {}) },
+        timeoutMs: DOOR_TIMEOUT_MS,
+      }),
+    [branchId],
+  );
+
+  /** Ask the server what the door says, then check in at once (green scan) or let staff decide. */
+  const lookUp = useCallback(
+    async (target: DoorTarget) => {
       setBusy(true);
       try {
-        const res = await api<CheckInResponse>('/attendance/check-in', {
-          body: { ...target, ...(branchId ? { branchId } : {}), ...(override ? { override: { reason: override } } : {}) },
-          timeoutMs: DOOR_TIMEOUT_MS,
-        });
+        const q = 'qr' in target ? `qr=${encodeURIComponent(target.qr)}` : `memberId=${target.memberId}`;
+        const view = await api<DoorView>(`/attendance/status?${q}${branchId ? `&branchId=${branchId}` : ''}`, { timeoutMs: DOOR_TIMEOUT_MS });
         door.markOnline(true);
-        show({ kind: 'online', res });
-      } catch (e) {
-        if (isApiError(e) && e.isNetwork) {
-          door.markOnline(false);
-          const member = door.list ? ('qr' in target ? findByCode(door.list, target.qr) : (door.list.members.find((m) => m.id === target.memberId) ?? null)) : null;
-          show({ kind: 'offline', member, ...target });
-        } else if (isApiError(e) && e.code === 'QR_EXPIRED') {
-          show({ kind: 'error', title: 'Old code', message: 'This code has expired (a screenshot, or the phone clock is wrong). Ask them to open their card again.' });
-        } else if (isApiError(e) && e.code === 'QR_INVALID') {
-          show({ kind: 'error', title: 'Card not valid', message: `${e.message}. Ask them to sign in to the app again, or search by name.` });
+        if ('qr' in target && view.allowed && !view.warning && !view.blocked) {
+          show({ kind: 'online', res: await record(target) });
         } else {
-          show({ kind: 'error', title: 'Problem', message: isApiError(e) ? e.message : 'Something went wrong. Try again.' });
+          show({ kind: 'preview', view, target });
         }
+      } catch (e) {
+        if (isApiError(e) && e.isNetwork) showOffline(target);
+        else showError(e);
       } finally {
         setBusy(false);
       }
     },
+    [branchId, door, record, show, showError, showOffline],
+  );
+
+  /** Queue an offline decision; it is sent when the server answers again. */
+  const queue = useCallback(
+    async (target: DoorTarget, name: string, letIn: boolean) => {
+      await door.enqueue({ ...target, ...(branchId ? { branchId } : {}), letIn, name });
+      show({ kind: 'decided', name, letIn, queued: true }, { sound: letIn });
+    },
     [branchId, door, show],
   );
+
+  const nameOf = (r: DoorResult): string =>
+    r.kind === 'preview' ? r.view.member.fullName : r.kind === 'online' ? r.res.member.fullName : r.kind === 'offline' ? (r.member?.fullName ?? 'Unknown card') : '';
+
+  const letIn = async (reason?: string) => {
+    if (!result) return;
+    setBusy(true);
+    try {
+      if (result.kind === 'offline') {
+        await queue(result.target, nameOf(result), true);
+      } else if (result.kind === 'preview' || result.kind === 'online') {
+        const target: DoorTarget = result.kind === 'preview' ? result.target : { memberId: result.res.member.id };
+        try {
+          show({ kind: 'online', res: await record(target, reason) });
+        } catch (e) {
+          // Lost the network between the status and the decision: keep the decision.
+          if (isApiError(e) && e.isNetwork) {
+            door.markOnline(false);
+            await queue(target, nameOf(result), true);
+          } else showError(e);
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const turnAway = async () => {
+    if (!result) return;
+    setBusy(true);
+    try {
+      const name = nameOf(result);
+      if (result.kind === 'offline') {
+        await queue(result.target, name, false);
+      } else {
+        // A blocked member's attempt is worth keeping (the web shows refused visits); others leave no trace.
+        if (result.kind === 'preview' && result.view.blocked) {
+          await record(result.target).catch((e) => {
+            if (isApiError(e) && e.isNetwork) return door.enqueue({ ...result.target, ...(branchId ? { branchId } : {}), letIn: false, name });
+          });
+        }
+        show({ kind: 'decided', name, letIn: false, queued: false }, { sound: false });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const onScan = useCallback(
     ({ data }: { data: string }) => {
@@ -105,24 +203,10 @@ export default function Door() {
       // The camera reports the same code many times a second.
       if (lastScan.current && lastScan.current.text === data && now - lastScan.current.at < 4000) return;
       lastScan.current = { text: data, at: now };
-      void checkIn({ qr: data });
+      void lookUp({ qr: data });
     },
-    [busy, checkIn, result],
+    [busy, lookUp, result],
   );
-
-  const offlineDecision = async (letIn: boolean) => {
-    if (result?.kind !== 'offline') return;
-    setBusy(true);
-    const name = result.member?.fullName ?? 'Unknown card';
-    await door.enqueue({
-      ...(result.qr ? { qr: result.qr } : { memberId: result.memberId ?? result.member?.id }),
-      ...(branchId ? { branchId } : {}),
-      letIn,
-      name,
-    });
-    setBusy(false);
-    show({ kind: 'queued', name, letIn });
-  };
 
   // Search: the server when online (fuzzy), the saved list when not.
   useEffect(() => {
@@ -222,7 +306,7 @@ export default function Door() {
             <Text muted>Scan the member's card, or type at least 2 letters of their name.</Text>
           ) : undefined
         }
-        renderItem={({ item }) => <HitRow hit={item} onPress={() => void checkIn({ memberId: item.id })} />}
+        renderItem={({ item }) => <HitRow hit={item} onPress={() => void lookUp({ memberId: item.id })} />}
       />
 
       {result ? (
@@ -231,10 +315,8 @@ export default function Door() {
           canOverride={can('attendance.override')}
           busy={busy}
           onDone={done}
-          onOfflineDecision={(letIn) => void offlineDecision(letIn)}
-          onOverride={(reason) => {
-            if (result.kind === 'online') void checkIn({ memberId: result.res.member.id }, reason);
-          }}
+          onLetIn={(reason) => void letIn(reason)}
+          onTurnAway={() => void turnAway()}
         />
       ) : null}
     </SafeAreaView>

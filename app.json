@@ -32,7 +32,15 @@
           "cameraPermission": "GymPin uses the camera to scan membership cards at the door.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "expo-asset"
     ],
     "scheme": "gympin",
     "experiments": {
