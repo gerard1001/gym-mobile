@@ -31,8 +31,11 @@ function RootStack() {
       <Stack.Protected guard={status === 'welcome'}>
         <Stack.Screen name="welcome" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={status === 'staff'}>
-        <Stack.Screen name="staff" options={{ title: 'Staff' }} />
+      <Stack.Protected guard={status === 'staffSignedOut'}>
+        <Stack.Screen name="staff-sign-in" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={status === 'staffSignedIn'}>
+        <Stack.Screen name="(staff)" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />

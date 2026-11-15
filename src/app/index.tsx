@@ -7,8 +7,10 @@ export default function Index() {
   switch (status) {
     case 'welcome':
       return <Redirect href="/welcome" />;
-    case 'staff':
-      return <Redirect href="/staff" />;
+    case 'staffSignedOut':
+      return <Redirect href="/staff-sign-in" />;
+    case 'staffSignedIn':
+      return <Redirect href="/door" />;
     case 'signedOut':
       return <Redirect href="/sign-in" />;
     case 'needsGym':

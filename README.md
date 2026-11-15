@@ -162,9 +162,39 @@ Card screen: big QR on white (error correction M, text is ~85 chars), brightness
 (`expo-brightness`), gym logo + name, member name + number, status pill with "Updated 2 h ago" when
 offline, a thin 30 s countdown bar, and a gym switcher when there are several cards.
 
+## Offline door for staff (backend ready)
+
+Types: `DoorList`, `DoorListMember`, `OfflineScanResult`, `OfflineSyncResult` (responses.ts);
+`offlineScanSchema`, `offlineSyncSchema` (schemas.ts).
+
+1. Online: `GET /attendance/door-list` (staff Bearer, `attendance.checkin`) → `DoorList {generatedAt,
+   today, policies {expired, owing}, members: [{id, memberNumber, fullName, photoUrl, branchId,
+   status, allowed, warning, blocked, message, validUntil}], printedCards: [{codeHash, memberId}]}`.
+   Refresh when the Door tab opens and every ~15 min while online; keep the last one on disk in the
+   app's private storage (it has names). Offline, show "Door list from 08:15" and warn when it is
+   from a previous day. Statuses ignore opening hours.
+2. Offline scan → find the member locally:
+   - App card `GPA1.<a>.<b>.<step>.<mac>`: member id = part index 2, base64url → 16 bytes → uuid
+     (8-4-4-4-12 hex). The signature can't be checked on the phone; say "checked when back online".
+   - Printed card `GP1-…`: sha256 hex of the exact scanned text → look up in `printedCards`.
+   - Or search the door list by name / number.
+   Show the cached status big (green allowed / amber warning / red blocked + message); staff tap
+   "Let in" or "Turn away". Queue `{id: uuid v4 made on the phone, qr | memberId (exactly one),
+   scannedAt: ISO with offset, branchId?, letIn}`.
+3. Back online: `POST /attendance/offline-sync {scans}` (1–500 per call) → `{recorded, problems,
+   results: [{id, result, message, attendanceId, member}]}`. Drop `RECORDED`, `ALREADY_SYNCED`,
+   `DUPLICATE_VISIT` from the queue; list the rest under "Needs a look": `INVALID_CODE` (forged,
+   replayed screenshot, signed-out phone), `TOO_OLD` (>72 h or future clock), `NOT_FOUND`,
+   `ARCHIVED`. Resending is always safe (keyed by id), so retry on network errors.
+   Visits are recorded at `scannedAt` ("… (door offline)"); letting in a blocked member is noted
+   as an override.
+
+Decide online vs offline per scan: if `POST /attendance/check-in` fails with a network error, queue
+that scan instead of making staff switch modes.
+
 ## Coming from the backend (not built yet)
 
-- Queueing check-ins offline at the door.
+Nothing pending right now.
 
 Ask the backend session for contract changes instead of working around the API.
 
@@ -172,7 +202,7 @@ Ask the backend session for contract changes instead of working around the API.
 
 1. ✅ Expo project, theme, API client (token, errors), member sign-in + gym picker + Home.
 2. ✅ Member Card (QR) + Gym tab + "I paid" claim. (`npm test` checks the card code against the backend formula.)
-3. Staff sign-in + Door scanner + search.
+3. ✅ Staff sign-in + Door scanner + search, with the offline door (saved door list, scan queue, "Needs a look"). Tabs so far: Door · More.
 4. Push notifications, offline card, languages (EN / Kinyarwanda / FR).
 
 ## Conventions

@@ -49,7 +49,7 @@ export function setApiSession(next: Partial<Session>) {
   session = { ...session, ...next };
 }
 
-/** 401 MEMBER_UNAUTHENTICATED etc.: the auth provider signs out. */
+/** 401 MEMBER_UNAUTHENTICATED / UNAUTHENTICATED: the auth provider signs out. */
 export function setUnauthorizedHandler(fn: ((code: string) => void) | null) {
   onUnauthorized = fn;
 }
@@ -61,6 +61,8 @@ export interface RequestOptions {
   /** Override the gym (X-Member-Id); null = don't send it. */
   memberId?: string | null;
   signal?: AbortSignal;
+  /** Give up sooner (the door can't wait 20 s; it falls back to offline). */
+  timeoutMs?: number;
 }
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
@@ -77,7 +79,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
   opts.signal?.addEventListener('abort', () => controller.abort());
 
   let res: Response;

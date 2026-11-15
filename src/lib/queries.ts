@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { MemberCalendar, MemberGymEvent, MemberMe, PortalMe, PortalPlan, PublicGymDetail, PublicGymPost } from '@/shared';
+import type { MeResponse, MemberCalendar, MemberGymEvent, MemberMe, Permission, PortalMe, PortalPlan, PublicGymDetail, PublicGymPost } from '@/shared';
 import { api } from './api';
 import { useAuth } from './auth';
 
@@ -54,4 +54,22 @@ export function useCurrentMembership() {
   const { memberId } = useAuth();
   const me = useMemberMe();
   return me.data?.memberships.find((m) => m.memberId === memberId);
+}
+
+// ---------- Staff ----------
+
+export const staffKeys = {
+  me: ['auth', 'me'] as const,
+  search: (q: string) => ['search', q] as const,
+  now: ['attendance', 'now'] as const,
+};
+
+/** GET /auth/me: role, permissions, gyms. Cached, so it is there offline too. */
+export function useStaffMe() {
+  return useQuery({ queryKey: staffKeys.me, queryFn: () => api<MeResponse>('/auth/me'), staleTime: 5 * 60_000 });
+}
+
+export function useCan() {
+  const me = useStaffMe();
+  return (p: Permission) => !!me.data?.permissions.includes(p);
 }

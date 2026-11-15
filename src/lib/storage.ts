@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 export type AppMode = 'member' | 'staff';
 
 const MEMBER_TOKEN = 'gympin.memberToken';
+const STAFF_TOKEN = 'gympin.staffToken';
 const MODE = 'gympin.mode';
 const MEMBER_ID = 'gympin.memberId';
 
@@ -13,6 +14,12 @@ export const memberToken = {
   get: () => SecureStore.getItemAsync(MEMBER_TOKEN),
   set: (token: string) => SecureStore.setItemAsync(MEMBER_TOKEN, token),
   clear: () => SecureStore.deleteItemAsync(MEMBER_TOKEN),
+};
+
+export const staffToken = {
+  get: () => SecureStore.getItemAsync(STAFF_TOKEN),
+  set: (token: string) => SecureStore.setItemAsync(STAFF_TOKEN, token),
+  clear: () => SecureStore.deleteItemAsync(STAFF_TOKEN),
 };
 
 export const appMode = {

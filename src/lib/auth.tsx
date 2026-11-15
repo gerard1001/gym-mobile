@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { MemberLogin, MemberMe } from '@/shared';
+import type { LoginResponse, MemberLogin, MemberMe } from '@/shared';
 import { api, setApiSession, setUnauthorizedHandler } from './api';
 import { clearCards } from './cards';
+import { clearDoorData } from './door-store';
 import { clearQueryCache } from './query';
-import { appMode, memberToken, selectedMember, type AppMode } from './storage';
+import { appMode, memberToken, selectedMember, staffToken, type AppMode } from './storage';
 
 export type AuthStatus =
   /** Reading storage. */
@@ -15,21 +16,25 @@ export type AuthStatus =
   /** Signed in, but must pick a gym first. */
   | 'needsGym'
   | 'signedIn'
-  /** Staff mode (built in phase 3). */
-  | 'staff';
+  /** Staff mode. */
+  | 'staffSignedOut'
+  | 'staffSignedIn';
 
 interface AuthState {
   status: AuthStatus;
   memberId: string | null;
   chooseMode(mode: AppMode): Promise<void>;
-  /** Back to the welcome screen ("I'm not a member"). */
+  /** Back to the welcome screen. */
   resetMode(): Promise<void>;
   /** After POST /member-auth/verify. */
   completeSignIn(login: MemberLogin): Promise<void>;
+  /** After POST /auth/login. */
+  completeStaffSignIn(login: LoginResponse): Promise<void>;
   /** POST /member-auth/select, then show that gym. */
   selectGym(memberId: string): Promise<MemberMe>;
   /** 403 MEMBER_REQUIRED / the saved gym is gone: show the gym picker. */
   requireGym(): Promise<void>;
+  /** Member or staff, whichever is signed in. */
   signOut(): Promise<void>;
 }
 
@@ -39,24 +44,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [token, setToken] = useState<string | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);
+  const staff = status === 'staffSignedIn' || status === 'staffSignedOut';
 
   // Keep the API client in step with the session before any child renders a query.
   setApiSession({ token, memberId });
 
-  const forget = useCallback(async () => {
+  /** Forget everything on this phone: tokens, cached answers, cards, the door list and queue. */
+  const forget = useCallback(async (keepDoorQueue = false) => {
     setApiSession({ token: null, memberId: null });
     setToken(null);
     setMemberId(null);
-    await Promise.all([memberToken.clear(), selectedMember.clear(), clearQueryCache(), clearCards()]);
+    await Promise.all([memberToken.clear(), staffToken.clear(), selectedMember.clear(), clearQueryCache(), clearCards(), clearDoorData(keepDoorQueue)]);
   }, []);
 
   useEffect(() => {
     (async () => {
-      const [mode, savedToken, savedMember] = await Promise.all([appMode.get(), memberToken.get(), selectedMember.get()]);
-      if (mode === 'staff') return setStatus('staff');
+      const [mode, savedMember] = await Promise.all([appMode.get(), selectedMember.get()]);
+      if (mode === 'staff') {
+        const t = await staffToken.get();
+        if (!t) return setStatus('staffSignedOut');
+        setToken(t);
+        // Works offline: the door runs from the saved list.
+        return setStatus('staffSignedIn');
+      }
       if (mode !== 'member') return setStatus('welcome');
-      if (!savedToken) return setStatus('signedOut');
-      setToken(savedToken);
+      const t = await memberToken.get();
+      if (!t) return setStatus('signedOut');
+      setToken(t);
       setMemberId(savedMember);
       setStatus(savedMember ? 'signedIn' : 'needsGym');
     })();
@@ -65,18 +79,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       // Session expired or this device was signed out from another one.
-      void forget().then(() => setStatus('signedOut'));
+      void forget(true).then(() => setStatus(staff ? 'staffSignedOut' : 'signedOut'));
     });
     return () => setUnauthorizedHandler(null);
-  }, [forget]);
+  }, [forget, staff]);
 
   const chooseMode = useCallback(async (mode: AppMode) => {
     await appMode.set(mode);
-    setStatus(mode === 'staff' ? 'staff' : 'signedOut');
+    setStatus(mode === 'staff' ? 'staffSignedOut' : 'signedOut');
   }, []);
 
   const resetMode = useCallback(async () => {
-    await forget();
+    await forget(false);
     await appMode.clear();
     setStatus('welcome');
   }, [forget]);
@@ -110,6 +124,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const completeStaffSignIn = useCallback(async (login: LoginResponse) => {
+    if (!login.token) throw new Error('The server did not send a token (is X-Client: mobile sent?)');
+    await staffToken.set(login.token);
+    setApiSession({ token: login.token, memberId: null });
+    setToken(login.token);
+    setStatus('staffSignedIn');
+  }, []);
+
   const requireGym = useCallback(async () => {
     await selectedMember.clear();
     setApiSession({ memberId: null });
@@ -119,14 +141,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // Tell the server (stops pushes for this device too); sign out locally even if offline.
-    await api('/member-auth/logout', { method: 'POST' }).catch(() => undefined);
-    await forget();
-    setStatus('signedOut');
-  }, [forget]);
+    await api(staff ? '/auth/logout' : '/member-auth/logout', { method: 'POST', timeoutMs: 8000 }).catch(() => undefined);
+    await forget(false);
+    setStatus(staff ? 'staffSignedOut' : 'signedOut');
+  }, [forget, staff]);
 
   const value = useMemo<AuthState>(
-    () => ({ status, memberId, chooseMode, resetMode, completeSignIn, selectGym, requireGym, signOut }),
-    [status, memberId, chooseMode, resetMode, completeSignIn, selectGym, requireGym, signOut],
+    () => ({ status, memberId, chooseMode, resetMode, completeSignIn, completeStaffSignIn, selectGym, requireGym, signOut }),
+    [status, memberId, chooseMode, resetMode, completeSignIn, completeStaffSignIn, selectGym, requireGym, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -25,7 +25,14 @@
       "expo-status-bar",
       "expo-secure-store",
       "expo-font",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "GymPin uses the camera to scan membership cards at the door.",
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "scheme": "gympin",
     "experiments": {
