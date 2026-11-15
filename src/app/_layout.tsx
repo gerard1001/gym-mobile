@@ -43,6 +43,8 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={member}>
         <Stack.Screen name="(member)" options={{ headerShown: false }} />
+        <Stack.Screen name="pay" options={{ title: 'I paid' }} />
+        <Stack.Screen name="pay-sent" options={{ headerShown: false, gestureEnabled: false }} />
       </Stack.Protected>
     </Stack>
   );

@@ -1,0 +1,376 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Button, Card, ErrorBox, Field, Loading, Notice, Screen, Text } from '@/components/ui';
+import { WhenPaid } from '@/components/when-paid';
+import { api, errorMessage, isApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { calendarDate, money } from '@/lib/format';
+import { keys, usePlans, usePortalMe } from '@/lib/queries';
+import {
+  CLAIM_METHODS,
+  formatPhone,
+  fromMinorUnits,
+  portalClaimSchema,
+  toMinorUnits,
+  type GymPaymentDetails,
+  type PortalClaim,
+  type PortalPlan,
+  type PortalPreview,
+} from '@/shared';
+import { radius, spacing, TAP, useColors } from '@/theme';
+
+type Method = (typeof CLAIM_METHODS)[number];
+type Kind = 'RENEW' | 'BALANCE';
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+const METHOD_LABEL: Record<Method, string> = { MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', BANK_TRANSFER: 'Bank' };
+
+/** "I paid": the member paid the gym directly (MoMo / Airtel / bank) and tells it so; staff confirm. */
+export default function Pay() {
+  const portal = usePortalMe();
+  const plans = usePlans();
+
+  if (portal.isPending || plans.isPending) return <Loading />;
+  const me = portal.data;
+  if (!me) return <Screen edges={['bottom']}><ErrorBox message={errorMessage(portal.error)} onRetry={() => void portal.refetch()} /></Screen>;
+
+  if (!me.payTo || !me.payTo.enabled) {
+    return (
+      <Screen edges={['bottom']}>
+        <Notice icon="storefront">{me.gym.name} doesn't take payments through the app. Please pay at the desk.</Notice>
+        {me.gym.phone ? <Button title={`Call ${formatPhone(me.gym.phone)}`} kind="secondary" icon="call" onPress={() => Linking.openURL(`tel:${me.gym.phone}`)} /> : null}
+      </Screen>
+    );
+  }
+  if (!me.canClaim) {
+    const waiting = me.claims.filter((c) => c.status === 'PENDING').length;
+    return (
+      <Screen edges={['bottom']}>
+        <Notice icon="hourglass">
+          {waiting > 0
+            ? 'You already have payments waiting for the gym to check. Once they are confirmed you can send another.'
+            : 'Please contact the gym about your payment.'}
+        </Notice>
+        <Button title="Back to Home" kind="secondary" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+
+  return <PayForm payTo={me.payTo} plans={plans.data ?? []} balance={me.balance} currency={me.gym.currency} memberPhone={me.member.phone} />;
+}
+
+function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymPaymentDetails; plans: PortalPlan[]; balance: number; currency: string; memberPhone: string }) {
+  const qc = useQueryClient();
+  const c = useColors();
+  const { memberId } = useAuth();
+  const canRenew = plans.some((p) => p.options.length > 0);
+  const [kind, setKind] = useState<Kind>(canRenew ? 'RENEW' : 'BALANCE');
+  const [optionId, setOptionId] = useState<string | null>(() => plans.flatMap((p) => p.options).find((o) => o.isDefault)?.id ?? null);
+  const methods = useMemo(() => availableMethods(payTo), [payTo]);
+  const [method, setMethod] = useState<Method>(methods[0] ?? 'MTN_MOMO');
+  const [amountText, setAmountText] = useState('');
+  const [reference, setReference] = useState('');
+  const [payerPhone, setPayerPhone] = useState(formatPhone(memberPhone));
+  const [payerName, setPayerName] = useState('');
+  const [paidAt, setPaidAt] = useState(() => new Date());
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const preview = useMutation({
+    mutationFn: (priceOptionId: string) => api<PortalPreview>('/portal/preview', { body: { priceOptionId } }),
+    onSuccess: (p) => setAmountText(String(fromMinorUnits(p.price, currency))),
+  });
+  useEffect(() => {
+    if (kind === 'RENEW' && optionId) preview.mutate(optionId);
+    if (kind === 'BALANCE') setAmountText(String(fromMinorUnits(balance, currency)));
+    // Only when the choice changes (preview.mutate is stable enough; re-running on it would loop).
+  }, [kind, optionId]);
+
+  const send = useMutation({
+    mutationFn: (body: unknown) => api<PortalClaim>('/portal/claims', { body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.portalMe(memberId) });
+      router.replace('/pay-sent');
+    },
+    onError: (e) => {
+      if (isApiError(e) && e.fieldErrors) {
+        setErrors(Object.fromEntries(Object.keys(e.fieldErrors).map((k) => [k, e.field(k) ?? ''])));
+      }
+    },
+  });
+
+  const submit = () => {
+    const amount = toMinorUnits(amountText, currency);
+    const parsed = portalClaimSchema.safeParse({
+      kind,
+      priceOptionId: kind === 'RENEW' ? (optionId ?? undefined) : undefined,
+      amount: amount ?? 0,
+      method,
+      reference: reference.trim() || null,
+      payerPhone: payerPhone.trim() || undefined,
+      payerName: payerName.trim() || undefined,
+      paidAt: paidAt.toISOString(),
+    });
+    if (!parsed.success) {
+      const errs: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? 'form');
+        errs[key === 'priceOptionId' ? 'planId' : key] ??= issue.message;
+      }
+      if (amount === null) errs.amount = 'Enter the amount you paid, e.g. 15000';
+      setErrors(errs);
+      return;
+    }
+    setErrors({});
+    send.mutate(parsed.data);
+  };
+
+  const selected = preview.data && preview.variables === optionId ? preview.data : null;
+
+  return (
+    <Screen edges={['bottom']}>
+      {/* 1. What for */}
+      <Step n={1} title="What are you paying for?">
+        {canRenew && balance > 0 ? (
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Choice label="Renew" icon="refresh" selected={kind === 'RENEW'} onPress={() => setKind('RENEW')} />
+            <Choice label="What I owe" icon="wallet" selected={kind === 'BALANCE'} onPress={() => setKind('BALANCE')} />
+          </View>
+        ) : null}
+
+        {kind === 'BALANCE' ? (
+          <Card>
+            <Text muted>You owe</Text>
+            <Text variant="title">{money(balance, currency)}</Text>
+          </Card>
+        ) : (
+          <View style={{ gap: spacing.sm }}>
+            {plans.map((plan) =>
+              plan.options.map((o) => (
+                <PlanOption
+                  key={o.id}
+                  title={plan.options.length > 1 ? `${plan.name} · ${o.label}` : plan.name}
+                  price={money(o.price, currency)}
+                  was={o.onSale ? money(o.basePrice, currency) : null}
+                  selected={optionId === o.id}
+                  onPress={() => setOptionId(o.id)}
+                />
+              )),
+            )}
+            {errors.planId ? <Text style={{ color: c.danger }}>{errors.planId}</Text> : null}
+            {selected ? (
+              <Notice icon="calendar">
+                {money(selected.price, currency)} · {calendarDate(selected.startDate)} to {calendarDate(selected.endDate)}
+                {selected.discountAmount > 0 ? ` (you save ${money(selected.discountAmount, currency)})` : ''}
+              </Notice>
+            ) : null}
+            {preview.error ? <ErrorBox message={errorMessage(preview.error)} /> : null}
+          </View>
+        )}
+      </Step>
+
+      {/* 2. How to pay */}
+      <Step n={2} title="Pay the gym">
+        <PayToDetails payTo={payTo} />
+      </Step>
+
+      {/* 3. Tell the gym */}
+      <Step n={3} title="Tell the gym you paid">
+        {methods.length > 1 ? (
+          <View style={{ gap: spacing.xs }}>
+            <Text variant="label">How did you pay?</Text>
+            <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+              {methods.map((m) => (
+                <Choice key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+        <Field
+          label={`Amount you sent (${currency})`}
+          value={amountText}
+          onChangeText={setAmountText}
+          keyboardType="number-pad"
+          placeholder="15000"
+          error={errors.amount}
+        />
+        <Field
+          label="Transaction ID (if your message has one)"
+          value={reference}
+          onChangeText={setReference}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          placeholder="e.g. 1234567890"
+          hint="In the SMS: TxId, Transaction ID or Ref. Leave empty for a transfer to a number."
+          error={errors.reference}
+        />
+        <Field
+          label="Number you paid from"
+          value={payerPhone}
+          onChangeText={setPayerPhone}
+          keyboardType="phone-pad"
+          error={errors.payerPhone}
+        />
+        <Field
+          label="Name on that account (if not yours)"
+          value={payerName}
+          onChangeText={setPayerName}
+          placeholder="Optional"
+          error={errors.payerName}
+        />
+        <WhenPaid value={paidAt} onChange={setPaidAt} error={errors.paidAt} />
+      </Step>
+
+      {send.error && !(isApiError(send.error) && send.error.fieldErrors) ? <ErrorBox message={errorMessage(send.error)} /> : null}
+      {Object.keys(errors).length > 0 ? <Notice icon="alert-circle">Please check the fields marked in red.</Notice> : null}
+
+      <Button title="Send to the gym" icon="paper-plane" kind="pop" loading={send.isPending} onPress={submit} />
+      <Text variant="small" muted style={{ textAlign: 'center' }}>
+        The gym checks your payment and then renews your membership. You'll get a message.
+      </Text>
+    </Screen>
+  );
+}
+
+function availableMethods(p: GymPaymentDetails): Method[] {
+  const list: Method[] = [];
+  if (p.momoPayCode || p.momoNumber) list.push('MTN_MOMO');
+  if (p.airtelNumber) list.push('AIRTEL_MONEY');
+  if (p.bankAccount) list.push('BANK_TRANSFER');
+  return list.length ? list : ['MTN_MOMO'];
+}
+
+function PayToDetails({ payTo }: { payTo: GymPaymentDetails }) {
+  return (
+    <Card style={{ padding: 0, overflow: 'hidden' }}>
+      {payTo.momoPayCode ? (
+        <PayLine
+          title="MTN MoMo Pay"
+          value={payTo.momoPayCode}
+          detail={payTo.momoPayCodeName ? `Shows as ${payTo.momoPayCodeName}` : `Dial *182*8*1*${payTo.momoPayCode}#`}
+          action={{ label: 'Dial', icon: 'keypad', onPress: () => Linking.openURL(`tel:${encodeURIComponent(`*182*8*1*${payTo.momoPayCode}#`)}`) }}
+        />
+      ) : null}
+      {payTo.momoNumber ? <PayLine title="MTN MoMo number" value={formatPhone(payTo.momoNumber)} copy={payTo.momoNumber} detail={payTo.momoName ?? undefined} /> : null}
+      {payTo.airtelNumber ? <PayLine title="Airtel Money number" value={formatPhone(payTo.airtelNumber)} copy={payTo.airtelNumber} detail={payTo.airtelName ?? undefined} /> : null}
+      {payTo.bankAccount ? (
+        <PayLine title={payTo.bankName ?? 'Bank'} value={payTo.bankAccount} detail={payTo.bankAccountName ?? undefined} />
+      ) : null}
+      {payTo.note ? (
+        <View style={{ padding: spacing.md }}>
+          <Text muted>{payTo.note}</Text>
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+function PayLine({
+  title,
+  value,
+  detail,
+  copy,
+  action,
+}: {
+  title: string;
+  value: string;
+  detail?: string;
+  copy?: string;
+  action?: { label: string; icon: IconName; onPress: () => void };
+}) {
+  const c = useColors();
+  const [copied, setCopied] = useState(false);
+  const doCopy = async () => {
+    await Clipboard.setStringAsync(copy ?? value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <View style={[styles.payLine, { borderBottomColor: c.border }]}>
+      <View style={{ flex: 1 }}>
+        <Text variant="small" muted>
+          {title}
+        </Text>
+        <Text variant="heading" selectable>
+          {value}
+        </Text>
+        {detail ? (
+          <Text variant="small" muted>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      {action ? (
+        <Button title={action.label} icon={action.icon} kind="secondary" onPress={action.onPress} />
+      ) : (
+        <Button title={copied ? 'Copied' : 'Copy'} icon={copied ? 'checkmark' : 'copy'} kind="secondary" onPress={() => void doCopy()} />
+      )}
+    </View>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <View style={[styles.stepNo, { backgroundColor: c.primary }]}>
+          <Text variant="label" style={{ color: c.onPrimary }}>
+            {n}
+          </Text>
+        </View>
+        <Text variant="heading">{title}</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function Choice({ label, icon, selected, onPress }: { label: string; icon?: IconName; selected: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.choice, { borderColor: selected ? c.primary : c.border, backgroundColor: selected ? c.surfaceMuted : c.surface }]}
+    >
+      {icon ? <Ionicons name={icon} size={20} color={selected ? c.primary : c.textMuted} /> : null}
+      <Text style={{ fontWeight: selected ? '700' : '400' }}>{label}</Text>
+      {selected ? <Ionicons name="checkmark-circle" size={18} color={c.primary} /> : null}
+    </Pressable>
+  );
+}
+
+function PlanOption({ title, price, was, selected, onPress }: { title: string; price: string; was: string | null; selected: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.plan, { borderColor: selected ? c.primary : c.border, backgroundColor: c.surface }]}
+    >
+      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={24} color={selected ? c.primary : c.textMuted} />
+      <Text style={{ flex: 1, fontWeight: '600' }}>{title}</Text>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={{ fontWeight: '700' }}>{price}</Text>
+        {was ? (
+          <Text variant="small" muted style={{ textDecorationLine: 'line-through' }}>
+            {was}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  stepNo: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  choice: { flexGrow: 1, minHeight: TAP, borderRadius: radius.md, borderWidth: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
+  plan: { minHeight: TAP + 12, borderRadius: radius.md, borderWidth: 2, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  payLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
+});

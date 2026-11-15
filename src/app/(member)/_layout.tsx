@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useColors } from '@/theme';
 
-/** Member tabs. Card and Gym come in phase 2 (4 tabs at most). */
+/** Member tabs (4 at most). */
 export default function MemberTabs() {
   const c = useColors();
   return (
@@ -18,6 +18,14 @@ export default function MemberTabs() {
       <Tabs.Screen
         name="home"
         options={{ title: 'Home', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={color as string} /> }}
+      />
+      <Tabs.Screen
+        name="card"
+        options={{ title: 'Card', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'qr-code' : 'qr-code-outline'} size={24} color={color as string} /> }}
+      />
+      <Tabs.Screen
+        name="gym"
+        options={{ title: 'Gym', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'barbell' : 'barbell-outline'} size={24} color={color as string} /> }}
       />
       <Tabs.Screen
         name="me"

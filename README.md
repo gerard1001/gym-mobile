@@ -170,8 +170,8 @@ Ask the backend session for contract changes instead of working around the API.
 
 ## Phases
 
-1. Expo project, theme, API client (token, errors), member sign-in + gym picker + Home.
-2. Member Card (QR) + Gym tab + "I paid" claim.
+1. ✅ Expo project, theme, API client (token, errors), member sign-in + gym picker + Home.
+2. ✅ Member Card (QR) + Gym tab + "I paid" claim. (`npm test` checks the card code against the backend formula.)
 3. Staff sign-in + Door scanner + search.
 4. Push notifications, offline card, languages (EN / Kinyarwanda / FR).
 

@@ -5,15 +5,20 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@hookform/resolvers": "^7.0.6",
+    "@noble/hashes": "^2.4.0",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "9.2.1",
     "@tanstack/query-async-storage-persister": "^5.107.1",
     "@tanstack/react-query": "^5.107.1",
     "@tanstack/react-query-persist-client": "^5.107.1",
     "expo": "~58.0.25",
+    "expo-brightness": "~58.0.3",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",
     "expo-image": "~58.0.0",
+    "expo-keep-awake": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.31",
     "expo-secure-store": "~58.0.3",
@@ -23,12 +28,18 @@
     "react-dom": "19.3.0",
     "react-hook-form": "^7.92.0",
     "react-native": "0.88.1",
+    "react-native-qrcode-svg": "^6.3.54",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
+    "react-native-svg": "15.16.0",
     "zod": "3.25.76"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.5",
     "@types/react": "~19.3.0",
+    "jest": "^30.5.2",
+    "jest-expo": "^58.0.14",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -36,7 +47,14 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit",
-    "sync-shared": "rm -rf src/shared && mkdir -p src/shared && cp ../backend/src/shared/*.ts src/shared/"
+    "sync-shared": "rm -rf src/shared && mkdir -p src/shared && cp ../backend/src/shared/*.ts src/shared/",
+    "test": "jest"
   },
-  "private": true
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "transformIgnorePatterns": [
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@noble/.*|react-native-svg))"
+    ]
+  }
 }

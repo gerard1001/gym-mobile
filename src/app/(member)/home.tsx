@@ -1,13 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { StatusBadge, toneColors } from '@/components/status';
-import { Card, ErrorBox, Loading, Notice, Screen, Text } from '@/components/ui';
-import { errorMessage } from '@/lib/api';
+import { Button, Card, ErrorBox, Loading, Notice, Screen, Text } from '@/components/ui';
+import { api, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { calendarDate, daysLeftLabel, instantDate, money, STATUS } from '@/lib/format';
-import { usePortalMe } from '@/lib/queries';
+import { keys, usePortalMe } from '@/lib/queries';
 import { useGymGuard } from '@/lib/use-gym-guard';
-import type { PortalMe } from '@/shared';
+import type { PortalClaim, PortalMe } from '@/shared';
 import { radius, spacing, type, useColors } from '@/theme';
 
 export default function Home() {
@@ -97,10 +100,15 @@ function StatusCard({ data }: { data: PortalMe }) {
         <Line icon="calendar" label={status === 'EXPIRED' ? 'Ended' : status === 'UPCOMING' ? 'Paid until' : 'Valid until'} value={calendarDate(validUntil)} />
       ) : null}
       {currentPlan ? <Line icon="pricetag" label="Plan" value={currentPlan} /> : null}
-      {status === 'EXPIRED' || status === 'NONE' || status === 'EXPIRING_SOON' ? (
-        <Text muted>
-          To renew, pay the gym and they will update your membership. Paying from the app is coming soon.
-        </Text>
+      {data.payTo?.enabled ? (
+        <Button
+          title={status === 'ACTIVE' || status === 'UPCOMING' || status === 'SUSPENDED' ? 'Pay / renew' : 'Renew now'}
+          kind={status === 'ACTIVE' || status === 'UPCOMING' || status === 'SUSPENDED' ? 'secondary' : 'pop'}
+          icon="wallet"
+          onPress={() => router.push('/pay')}
+        />
+      ) : status === 'EXPIRED' || status === 'NONE' || status === 'EXPIRING_SOON' ? (
+        <Text muted>To renew, pay at the gym's desk.</Text>
       ) : null}
     </View>
   );
@@ -132,15 +140,55 @@ function Line({ icon, label, value }: { icon: 'calendar' | 'pricetag'; label: st
   );
 }
 
+const CLAIM_LOOK: Record<PortalClaim['status'], { label: string; icon: 'hourglass' | 'checkmark-circle' | 'close-circle' | 'remove-circle' }> = {
+  PENDING: { label: 'The gym is checking', icon: 'hourglass' },
+  CONFIRMED: { label: 'Confirmed', icon: 'checkmark-circle' },
+  REJECTED: { label: 'Not accepted', icon: 'close-circle' },
+  CANCELLED: { label: 'Cancelled', icon: 'remove-circle' },
+};
+
+/** "I paid" claims: waiting ones (with Cancel), and recent answers from the last 2 weeks. */
 function PendingClaims({ data }: { data: PortalMe }) {
-  const waiting = data.claims.filter((cl) => cl.status === 'PENDING');
-  if (!waiting.length) return null;
+  const recent = Date.now() - 14 * 24 * 3600_000;
+  const shown = data.claims.filter((cl) => cl.status === 'PENDING' || (cl.status !== 'CANCELLED' && Date.parse(cl.createdAt) > recent));
+  if (!shown.length) return null;
   return (
-    <Notice icon="hourglass">
-      {waiting.length === 1
-        ? `The gym is checking your payment of ${money(waiting[0].amount, data.gym.currency)}.`
-        : `The gym is checking ${waiting.length} of your payments.`}
-    </Notice>
+    <View style={{ gap: spacing.sm }}>
+      <Text variant="heading">Payments you sent</Text>
+      {shown.map((cl) => (
+        <ClaimRow key={cl.id} claim={cl} currency={data.gym.currency} />
+      ))}
+    </View>
+  );
+}
+
+function ClaimRow({ claim: cl, currency }: { claim: PortalClaim; currency: string }) {
+  const c = useColors();
+  const qc = useQueryClient();
+  const { memberId } = useAuth();
+  const cancel = useMutation({
+    mutationFn: () => api(`/portal/claims/${cl.id}/cancel`, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.portalMe(memberId) }),
+  });
+  const look = CLAIM_LOOK[cl.status];
+  const color = cl.status === 'CONFIRMED' ? c.success : cl.status === 'REJECTED' ? c.danger : c.warning;
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Ionicons name={look.icon} size={22} color={color} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '700' }}>{money(cl.amount, currency)}{cl.planName ? ` · ${cl.planName}` : ''}</Text>
+          <Text variant="small" style={{ color }}>
+            {look.label} · sent {instantDate(cl.createdAt)}
+          </Text>
+        </View>
+      </View>
+      {cl.status === 'REJECTED' && cl.rejectReason ? <Text muted>{cl.rejectReason}</Text> : null}
+      {cancel.error ? <ErrorBox message={errorMessage(cancel.error)} /> : null}
+      {cl.status === 'PENDING' ? (
+        <Button title="Cancel this payment" kind="ghost" loading={cancel.isPending} onPress={() => cancel.mutate()} />
+      ) : null}
+    </Card>
   );
 }
 

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MemberLogin, MemberMe } from '@/shared';
 import { api, setApiSession, setUnauthorizedHandler } from './api';
+import { clearCards } from './cards';
 import { clearQueryCache } from './query';
 import { appMode, memberToken, selectedMember, type AppMode } from './storage';
 
@@ -46,7 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setApiSession({ token: null, memberId: null });
     setToken(null);
     setMemberId(null);
-    await Promise.all([memberToken.clear(), selectedMember.clear(), clearQueryCache()]);
+    await Promise.all([memberToken.clear(), selectedMember.clear(), clearQueryCache(), clearCards()]);
   }, []);
 
   useEffect(() => {

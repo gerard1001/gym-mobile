@@ -1,23 +1,57 @@
 import { useQuery } from '@tanstack/react-query';
-import type { MemberMe, PortalMe } from '@/shared';
+import type { MemberCalendar, MemberGymEvent, MemberMe, PortalMe, PortalPlan, PublicGymDetail, PublicGymPost } from '@/shared';
 import { api } from './api';
 import { useAuth } from './auth';
 
 /** Query keys include the gym so switching gyms never shows the other gym's data. */
 export const keys = {
   memberMe: ['member-auth', 'me'] as const,
+  portal: (memberId: string | null) => ['portal', memberId] as const,
   portalMe: (memberId: string | null) => ['portal', memberId, 'me'] as const,
+  events: (memberId: string | null) => ['portal', memberId, 'events'] as const,
+  posts: (memberId: string | null) => ['portal', memberId, 'posts'] as const,
+  calendar: (memberId: string | null, from: string, to: string) => ['portal', memberId, 'calendar', from, to] as const,
+  plans: (memberId: string | null) => ['portal', memberId, 'plans'] as const,
+  publicGym: (slug: string) => ['public', 'gym', slug] as const,
 };
 
 export function useMemberMe() {
   return useQuery({ queryKey: keys.memberMe, queryFn: () => api<MemberMe>('/member-auth/me', { memberId: null }) });
 }
 
-export function usePortalMe() {
+/** A /portal/* GET for the chosen gym. */
+function usePortal<T>(key: (memberId: string | null) => readonly unknown[], path: string) {
+  const { memberId } = useAuth();
+  return useQuery({ queryKey: key(memberId), queryFn: () => api<T>(path, { memberId }), enabled: !!memberId });
+}
+
+export const usePortalMe = () => usePortal<PortalMe>(keys.portalMe, '/portal/me');
+export const useEvents = () => usePortal<MemberGymEvent[]>(keys.events, '/portal/events');
+export const usePosts = () => usePortal<PublicGymPost[]>(keys.posts, '/portal/posts');
+export const usePlans = () => usePortal<PortalPlan[]>(keys.plans, '/portal/plans');
+
+export function useCalendar(from: string, to: string) {
   const { memberId } = useAuth();
   return useQuery({
-    queryKey: keys.portalMe(memberId),
-    queryFn: () => api<PortalMe>('/portal/me', { memberId }),
+    queryKey: keys.calendar(memberId, from, to),
+    queryFn: () => api<MemberCalendar>(`/portal/calendar?from=${from}&to=${to}`, { memberId }),
     enabled: !!memberId,
   });
+}
+
+/** The gym's public page (class timetable). 404 when the gym is not listed: then there's none. */
+export function usePublicGym(slug: string | undefined) {
+  return useQuery({
+    queryKey: keys.publicGym(slug ?? ''),
+    queryFn: () => api<PublicGymDetail>(`/public/gyms/${encodeURIComponent(slug!)}`, { memberId: null }),
+    enabled: !!slug,
+    retry: false,
+  });
+}
+
+/** The chosen gym's membership entry (slug, logo) from /member-auth/me. */
+export function useCurrentMembership() {
+  const { memberId } = useAuth();
+  const me = useMemberMe();
+  return me.data?.memberships.find((m) => m.memberId === memberId);
 }
