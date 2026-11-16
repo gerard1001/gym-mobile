@@ -234,20 +234,35 @@ const styles = StyleSheet.create({
   row: { minHeight: TAP + 8, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
 });
 
-/** A visible "‹ Back" for screens without a header (swipe-back isn't obvious, or doesn't apply). */
+/**
+ * A visible "‹ Back" pill for screens without a header. `color` = text on a coloured screen
+ * (the door result): the pill then turns translucent white instead of grey.
+ */
 export function BackButton({ onPress, label, color }: { onPress: () => void; label?: string; color?: string }) {
   const c = useColors();
   const s = useStrings(S);
+  const fg = color ?? c.text;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label ?? s.back}
-      hitSlop={8}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: TAP, marginLeft: -spacing.xs, opacity: pressed ? 0.5 : 1 })}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: 2,
+        minHeight: 40,
+        paddingLeft: spacing.sm,
+        paddingRight: spacing.md,
+        borderRadius: 999,
+        backgroundColor: color ? 'rgba(255,255,255,0.2)' : c.surfaceMuted,
+        opacity: pressed ? 0.6 : 1,
+      })}
     >
-      <Ionicons name="chevron-back" size={24} color={color ?? c.primary} />
-      <Text style={{ color: color ?? c.primary, fontWeight: '600' }}>{label ?? s.back}</Text>
+      <Ionicons name="chevron-back" size={20} color={fg} />
+      <Text variant="label" style={{ color: fg }}>{label ?? s.back}</Text>
     </Pressable>
   );
 }

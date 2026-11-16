@@ -48,6 +48,8 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^22.20.5",
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "jest": "^30.5.2",
     "jest-expo": "^58.0.14",
     "typescript": "~6.0.3"
@@ -60,7 +62,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "sync-shared": "rm -rf src/shared && mkdir -p src/shared && cp ../backend/src/shared/*.ts src/shared/",
-    "test": "jest"
+    "test": "jest",
+    "lint": "expo lint"
   },
   "private": true,
   "jest": {
