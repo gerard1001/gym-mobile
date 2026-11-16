@@ -18,7 +18,14 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { defineStrings, useStrings } from '@/i18n';
 import { radius, spacing, TAP, type, useColors } from '@/theme';
+
+const S = defineStrings({
+  en: { retry: 'Try again', back: 'Back' },
+  fr: { retry: 'Réessayer', back: 'Retour' },
+  rw: { retry: 'Ongera ugerageze', back: 'Subira inyuma' },
+});
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -151,13 +158,14 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 /** An error with a way forward. */
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const c = useColors();
+  const s = useStrings(S);
   return (
     <View style={[styles.card, { backgroundColor: c.dangerSoft, borderColor: c.dangerSoft, gap: spacing.sm }]}>
       <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}>
         <Ionicons name="alert-circle" size={22} color={c.danger} />
         <Text style={{ flex: 1 }}>{message}</Text>
       </View>
-      {onRetry ? <Button title="Try again" kind="secondary" icon="refresh" onPress={onRetry} /> : null}
+      {onRetry ? <Button title={s.retry} kind="secondary" icon="refresh" onPress={onRetry} /> : null}
     </View>
   );
 }
@@ -225,3 +233,21 @@ const styles = StyleSheet.create({
   notice: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', padding: spacing.sm, borderRadius: radius.sm },
   row: { minHeight: TAP + 8, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
 });
+
+/** A visible "‹ Back" for screens without a header (swipe-back isn't obvious, or doesn't apply). */
+export function BackButton({ onPress, label, color }: { onPress: () => void; label?: string; color?: string }) {
+  const c = useColors();
+  const s = useStrings(S);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label ?? s.back}
+      hitSlop={8}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: TAP, marginLeft: -spacing.xs, opacity: pressed ? 0.5 : 1 })}
+    >
+      <Ionicons name="chevron-back" size={24} color={color ?? c.primary} />
+      <Text style={{ color: color ?? c.primary, fontWeight: '600' }}>{label ?? s.back}</Text>
+    </Pressable>
+  );
+}

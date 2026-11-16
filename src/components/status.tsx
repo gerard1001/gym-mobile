@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { View } from 'react-native';
-import { STATUS, type StatusTone } from '@/lib/format';
+import { useLanguage } from '@/i18n';
+import { STATUS_TONE, statusLabel, type StatusTone } from '@/lib/format';
 import type { MembershipStatus } from '@/shared';
 import { radius, spacing, useColors, type Colors } from '@/theme';
 import { Text } from './ui';
@@ -21,7 +22,9 @@ export function toneColors(tone: StatusTone, c: Colors) {
 /** Small pill: "Active", "Expired", … (colour + icon + word, never colour alone). */
 export function StatusBadge({ status }: { status: MembershipStatus }) {
   const c = useColors();
-  const { label, tone } = STATUS[status];
+  useLanguage(); // re-render on language change
+  const label = statusLabel(status);
+  const tone = STATUS_TONE[status];
   const t = toneColors(tone, c);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: t.bg, paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.sm, alignSelf: 'flex-start' }}>

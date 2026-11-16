@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { MeResponse, MemberCalendar, MemberGymEvent, MemberMe, Permission, PortalMe, PortalPlan, PublicGymDetail, PublicGymPost } from '@/shared';
+import type { MeResponse, MemberCalendar, MemberGymEvent, MemberMe, PaymentClaim, Permission, PortalMe, PortalMessage, PortalPlan, PublicGymDetail, PublicGymPost } from '@/shared';
 import { api } from './api';
 import { useAuth } from './auth';
 
@@ -12,6 +12,7 @@ export const keys = {
   posts: (memberId: string | null) => ['portal', memberId, 'posts'] as const,
   calendar: (memberId: string | null, from: string, to: string) => ['portal', memberId, 'calendar', from, to] as const,
   plans: (memberId: string | null) => ['portal', memberId, 'plans'] as const,
+  messages: (memberId: string | null) => ['portal', memberId, 'messages'] as const,
   publicGym: (slug: string) => ['public', 'gym', slug] as const,
 };
 
@@ -29,6 +30,7 @@ export const usePortalMe = () => usePortal<PortalMe>(keys.portalMe, '/portal/me'
 export const useEvents = () => usePortal<MemberGymEvent[]>(keys.events, '/portal/events');
 export const usePosts = () => usePortal<PublicGymPost[]>(keys.posts, '/portal/posts');
 export const usePlans = () => usePortal<PortalPlan[]>(keys.plans, '/portal/plans');
+export const useMessages = () => usePortal<PortalMessage[]>(keys.messages, '/portal/messages');
 
 export function useCalendar(from: string, to: string) {
   const { memberId } = useAuth();
@@ -62,6 +64,7 @@ export const staffKeys = {
   me: ['auth', 'me'] as const,
   search: (q: string) => ['search', q] as const,
   now: ['attendance', 'now'] as const,
+  claim: (id: string) => ['payment-claims', id] as const,
 };
 
 /** GET /auth/me: role, permissions, gyms. Cached, so it is there offline too. */
@@ -72,4 +75,8 @@ export function useStaffMe() {
 export function useCan() {
   const me = useStaffMe();
   return (p: Permission) => !!me.data?.permissions.includes(p);
+}
+
+export function useClaim(id: string) {
+  return useQuery({ queryKey: staffKeys.claim(id), queryFn: () => api<PaymentClaim>(`/payment-claims/${id}`), retry: false });
 }

@@ -6,14 +6,34 @@ import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from '
 import { StatusBadge } from '@/components/status';
 import { Button, ErrorBox, Loading, Screen, Text } from '@/components/ui';
 import { errorMessage } from '@/lib/api';
+import { defineStrings, useStrings } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { daysLeftLabel } from '@/lib/format';
 import { keys, useMemberMe } from '@/lib/queries';
 import type { MemberMembership } from '@/shared';
 import { radius, spacing, useColors } from '@/theme';
 
+const S = defineStrings({
+  en: {
+    intro: 'You are a member at more than one gym. Which one do you want to see? You can change this later under Me.',
+    none: 'This number is not a member at any gym any more. Ask your gym to add you again.',
+    signOut: 'Sign out',
+  },
+  fr: {
+    intro: "Vous êtes membre de plusieurs salles. Laquelle voulez-vous voir ? Vous pourrez changer plus tard dans Moi.",
+    none: "Ce numéro n'est plus membre d'aucune salle. Demandez à votre salle de vous ajouter à nouveau.",
+    signOut: 'Se déconnecter',
+  },
+  rw: {
+    intro: 'Uri umunyamuryango wa gym zirenze imwe. Ni iyihe ushaka kureba? Uzahindura nyuma muri Njye.',
+    none: 'Iyi nimero ntikiri iy’umunyamuryango wa gym n’imwe. Saba gym yawe ikongere ikwandike.',
+    signOut: 'Sohoka',
+  },
+});
+
 export default function PickGym() {
   const { selectGym, memberId, signOut } = useAuth();
+  const s = useStrings(S);
   const me = useMemberMe();
   const qc = useQueryClient();
   const choose = useMutation({
@@ -28,7 +48,7 @@ export default function PickGym() {
 
   return (
     <Screen edges={['bottom']} refreshControl={<RefreshControl refreshing={me.isRefetching} onRefresh={() => void me.refetch()} />}>
-      <Text muted>You are a member at more than one gym. Which one do you want to see? You can change this later under Me.</Text>
+      <Text muted>{s.intro}</Text>
 
       {me.error && !me.data ? <ErrorBox message={errorMessage(me.error)} onRetry={() => me.refetch()} /> : null}
       {choose.error ? <ErrorBox message={errorMessage(choose.error)} /> : null}
@@ -46,8 +66,8 @@ export default function PickGym() {
 
       {me.data && me.data.memberships.length === 0 ? (
         <View style={{ gap: spacing.md }}>
-          <Text>This number is not a member at any gym any more. Ask your gym to add you again.</Text>
-          <Button title="Sign out" kind="secondary" icon="log-out" onPress={signOut} />
+          <Text>{s.none}</Text>
+          <Button title={s.signOut} kind="secondary" icon="log-out" onPress={signOut} />
         </View>
       ) : null}
     </Screen>

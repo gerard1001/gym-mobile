@@ -9,8 +9,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DoorResultView, needsDecision, resultTone, type DoorResult, type DoorTarget } from '@/components/door-result';
 import { StatusBadge } from '@/components/status';
 import { Button, Text } from '@/components/ui';
-import { api, isApiError } from '@/lib/api';
+import { api, errorMessage, isApiError } from '@/lib/api';
 import { searchDoorList, findByCode } from '@/lib/door-code';
+import { defineStrings, useStrings } from '@/i18n';
 import { useDoor } from '@/lib/door';
 import { clock, instantDate, timeAgo } from '@/lib/format';
 import { useCan, useStaffMe } from '@/lib/queries';
@@ -22,6 +23,87 @@ import { radius, spacing, TAP, type, useColors } from '@/theme';
 const DOOR_TIMEOUT_MS = 6000;
 /** A finished result goes back to scanning by itself. */
 const AUTO_NEXT_MS = 3500;
+
+const S = defineStrings({
+  en: {
+    oldCode: 'Old code',
+    oldCodeMsg: 'This code has expired (a screenshot, or the phone clock is wrong). Ask them to open their card again.',
+    invalid: 'Card not valid',
+    problem: 'Problem',
+    tryAgain: 'Something went wrong. Try again.',
+    unknownCard: 'Unknown card',
+    noAccess: "You can't check members in",
+    noAccessMsg: 'Ask the gym owner to give your role "Check members in at the door".',
+    search: 'Find by name, number or phone',
+    clear: 'Clear search',
+    offlineSearch: 'Offline: searching the saved door list (names and numbers only).',
+    noHit: 'No member found. Check the spelling, or try the member number.',
+    hint: "Scan the member's card, or type at least 2 letters of their name.",
+    camera: 'GymPin needs the camera to scan membership cards.',
+    allowCamera: 'Allow camera',
+    openSettings: 'Open settings',
+    point: 'Point at the QR code',
+    noList: 'No door list yet: connect to the internet once',
+    gettingList: 'Getting the door list…',
+    oldList: (d: string) => `Door list from ${d}: old, statuses may be wrong`,
+    offline: (t: string) => `Offline · door list from ${t}`,
+    online: (ago: string) => `Online · door list updated ${ago}`,
+    sending: 'Sending…',
+    toSend: (n: number) => `${n} to send`,
+  },
+  fr: {
+    oldCode: 'Code périmé',
+    oldCodeMsg: "Ce code a expiré (capture d'écran, ou l'heure du téléphone est fausse). Demandez-lui de rouvrir sa carte.",
+    invalid: 'Carte non valable',
+    problem: 'Problème',
+    tryAgain: "Une erreur s'est produite. Réessayez.",
+    unknownCard: 'Carte inconnue',
+    noAccess: 'Vous ne pouvez pas enregistrer les entrées',
+    noAccessMsg: 'Demandez au propriétaire de donner à votre rôle « Enregistrer les entrées ».',
+    search: 'Chercher par nom, numéro ou téléphone',
+    clear: 'Effacer la recherche',
+    offlineSearch: 'Hors ligne : recherche dans la liste enregistrée (noms et numéros seulement).',
+    noHit: "Aucun membre trouvé. Vérifiez l'orthographe, ou essayez le numéro de membre.",
+    hint: 'Scannez la carte du membre, ou tapez au moins 2 lettres de son nom.',
+    camera: "GymPin a besoin de l'appareil photo pour scanner les cartes.",
+    allowCamera: "Autoriser l'appareil photo",
+    openSettings: 'Ouvrir les réglages',
+    point: 'Visez le code QR',
+    noList: "Pas encore de liste : connectez-vous à internet une fois",
+    gettingList: 'Chargement de la liste…',
+    oldList: (d: string) => `Liste du ${d} : ancienne, les statuts peuvent être faux`,
+    offline: (t: string) => `Hors ligne · liste de ${t}`,
+    online: (ago: string) => `En ligne · liste mise à jour ${ago}`,
+    sending: 'Envoi…',
+    toSend: (n: number) => `${n} à envoyer`,
+  },
+  rw: {
+    oldCode: 'Kode ishaje',
+    oldCodeMsg: 'Iyi kode yarangiye (ni ifoto ya ecran, cyangwa isaha ya telefoni si yo). Musabe yongere afungure ikarita ye.',
+    invalid: 'Ikarita ntiyemewe',
+    problem: 'Ikibazo',
+    tryAgain: 'Habaye ikibazo. Ongera ugerageze.',
+    unknownCard: 'Ikarita itazwi',
+    noAccess: 'Ntushobora kwandika abinjira',
+    noAccessMsg: 'Saba nyiri gym aguhe uburenganzira bwo "Kwandika abinjira ku muryango".',
+    search: 'Shakisha izina, nimero cyangwa telefoni',
+    clear: 'Siba ishakisha',
+    offlineSearch: 'Nta murandasi: birashakisha ku rutonde rwabitswe (amazina na nimero gusa).',
+    noHit: 'Nta munyamuryango wabonetse. Reba imyandikire, cyangwa ugerageze nimero y’umunyamuryango.',
+    hint: 'Sikana ikarita y’umunyamuryango, cyangwa wandike nibura inyuguti 2 z’izina rye.',
+    camera: 'GymPin ikeneye kamera kugira ngo isikane amakarita.',
+    allowCamera: 'Emerera kamera',
+    openSettings: 'Fungura igenamiterere',
+    point: 'Erekeza kuri QR code',
+    noList: 'Nta rutonde rurahari: fungura interineti rimwe',
+    gettingList: 'Birimo kuzana urutonde…',
+    oldList: (d: string) => `Urutonde rwo ku ${d}: rushaje, amakuru ashobora kuba atari yo`,
+    offline: (t: string) => `Nta murandasi · urutonde rwo ku isaha ${t}`,
+    online: (ago: string) => `Kuri interineti · urutonde rwavuguruwe ${ago}`,
+    sending: 'Birimo kohereza…',
+    toSend: (n: number) => `${n} byo kohereza`,
+  },
+});
 
 interface Hit {
   id: string;
@@ -44,6 +126,7 @@ export default function Door() {
   const me = useStaffMe();
   const door = useDoor();
   const c = useColors();
+  const s = useStrings(S);
   const focused = useIsFocused();
   const { height } = useWindowDimensions();
   const [result, setResult] = useState<DoorResult | null>(null);
@@ -97,14 +180,15 @@ export default function Door() {
   const showError = useCallback(
     (e: unknown) => {
       if (isApiError(e) && e.code === 'QR_EXPIRED') {
-        show({ kind: 'error', title: 'Old code', message: 'This code has expired (a screenshot, or the phone clock is wrong). Ask them to open their card again.' });
+        show({ kind: 'error', title: s.oldCode, message: s.oldCodeMsg });
       } else if (isApiError(e) && e.code === 'QR_INVALID') {
-        show({ kind: 'error', title: 'Card not valid', message: `${e.message}. Ask them to sign in to the app again, or search by name.` });
+        // The server's English text says why (other gym, signed-out phone, out of date) and what to do.
+        show({ kind: 'error', title: s.invalid, message: errorMessage(e) });
       } else {
-        show({ kind: 'error', title: 'Problem', message: isApiError(e) ? e.message : 'Something went wrong. Try again.' });
+        show({ kind: 'error', title: s.problem, message: isApiError(e) ? errorMessage(e) : s.tryAgain });
       }
     },
-    [show],
+    [s, show],
   );
 
   /** POST /attendance/check-in: records the visit (or, without an override, a refused attempt). */
@@ -150,7 +234,7 @@ export default function Door() {
   );
 
   const nameOf = (r: DoorResult): string =>
-    r.kind === 'preview' ? r.view.member.fullName : r.kind === 'online' ? r.res.member.fullName : r.kind === 'offline' ? (r.member?.fullName ?? 'Unknown card') : '';
+    r.kind === 'preview' ? r.view.member.fullName : r.kind === 'online' ? r.res.member.fullName : r.kind === 'offline' ? (r.member?.fullName ?? s.unknownCard) : '';
 
   const letIn = async (reason?: string) => {
     if (!result) return;
@@ -253,10 +337,10 @@ export default function Door() {
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background, padding: spacing.md, justifyContent: 'center', gap: spacing.md }}>
         <Ionicons name="lock-closed" size={48} color={c.textMuted} style={{ alignSelf: 'center' }} />
         <Text variant="title" style={{ textAlign: 'center' }}>
-          You can't check members in
+          {s.noAccess}
         </Text>
         <Text muted style={{ textAlign: 'center' }}>
-          Ask the gym owner to give your role "Check members in at the door".
+          {s.noAccessMsg}
         </Text>
       </SafeAreaView>
     );
@@ -275,21 +359,21 @@ export default function Door() {
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="Find by name, number or phone"
+            placeholder={s.search}
             placeholderTextColor={c.textMuted}
             style={[type.heading, { flex: 1, color: c.text, minHeight: TAP }]}
             autoCorrect={false}
             returnKeyType="search"
           />
           {q ? (
-            <Pressable accessibilityLabel="Clear search" onPress={() => setQ('')} hitSlop={12}>
+            <Pressable accessibilityLabel={s.clear} onPress={() => setQ('')} hitSlop={12}>
               <Ionicons name="close-circle" size={22} color={c.textMuted} />
             </Pressable>
           ) : null}
         </View>
         {door.offline && q.trim().length >= 2 ? (
           <Text variant="small" muted>
-            Offline: searching the saved door list (names and numbers only).
+            {s.offlineSearch}
           </Text>
         ) : null}
       </View>
@@ -301,9 +385,9 @@ export default function Door() {
         contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}
         ListEmptyComponent={
           q.trim().length >= 2 && !searching ? (
-            <Text muted>No member found. Check the spelling, or try the member number.</Text>
+            <Text muted>{s.noHit}</Text>
           ) : q.trim().length < 2 ? (
-            <Text muted>Scan the member's card, or type at least 2 letters of their name.</Text>
+            <Text muted>{s.hint}</Text>
           ) : undefined
         }
         renderItem={({ item }) => <HitRow hit={item} onPress={() => void lookUp({ memberId: item.id })} />}
@@ -325,13 +409,14 @@ export default function Door() {
 
 function Scanner({ active, onScan }: { active: boolean; onScan: (r: { data: string }) => void }) {
   const [perm, requestPerm] = useCameraPermissions();
+  const s = useStrings(S);
   if (!perm) return null;
   if (!perm.granted) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.md, gap: spacing.md }}>
         <Ionicons name="camera" size={40} color="#fff" />
-        <Text style={{ color: '#fff', textAlign: 'center' }}>GymPin needs the camera to scan membership cards.</Text>
-        <Button title={perm.canAskAgain ? 'Allow camera' : 'Open settings'} icon="camera" onPress={() => (perm.canAskAgain ? void requestPerm() : void Linking.openSettings())} />
+        <Text style={{ color: '#fff', textAlign: 'center' }}>{s.camera}</Text>
+        <Button title={perm.canAskAgain ? s.allowCamera : s.openSettings} icon="camera" onPress={() => (perm.canAskAgain ? void requestPerm() : void Linking.openSettings())} />
       </View>
     );
   }
@@ -343,7 +428,7 @@ function Scanner({ active, onScan }: { active: boolean; onScan: (r: { data: stri
       <View pointerEvents="none" style={styles.frameWrap}>
         <View style={styles.frame} />
         <Text variant="label" style={{ color: '#fff', marginTop: spacing.sm }}>
-          Point at the QR code
+          {s.point}
         </Text>
       </View>
     </View>
@@ -354,6 +439,7 @@ function Scanner({ active, onScan }: { active: boolean; onScan: (r: { data: stri
 function DoorStatusBar() {
   const door = useDoor();
   const c = useColors();
+  const s = useStrings(S);
   const list = door.list;
   const today = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -362,10 +448,10 @@ function DoorStatusBar() {
   const bad = door.offline || oldList || (!list && !!door.listError);
 
   let text: string;
-  if (!list) text = door.listError ? 'No door list yet: connect to the internet once' : 'Getting the door list…';
-  else if (oldList) text = `Door list from ${instantDate(list.generatedAt)}: old, statuses may be wrong`;
-  else if (door.offline) text = `Offline · door list from ${clock(list.generatedAt)}`;
-  else text = `Online · door list updated ${timeAgo(Date.parse(list.generatedAt))}`;
+  if (!list) text = door.listError ? s.noList : s.gettingList;
+  else if (oldList) text = s.oldList(instantDate(list.generatedAt));
+  else if (door.offline) text = s.offline(clock(list.generatedAt));
+  else text = s.online(timeAgo(Date.parse(list.generatedAt)));
 
   return (
     <View style={[styles.statusBar, { backgroundColor: bad ? c.warningSoft : c.surfaceMuted }]}>
@@ -375,7 +461,7 @@ function DoorStatusBar() {
       </Text>
       {door.queue.length ? (
         <Text variant="small" style={{ fontWeight: '700', color: c.warning }}>
-          {door.syncing ? 'Sending…' : `${door.queue.length} to send`}
+          {door.syncing ? s.sending : s.toSend(door.queue.length)}
         </Text>
       ) : null}
     </View>

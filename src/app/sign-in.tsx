@@ -6,18 +6,49 @@ import type { ComponentProps } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { z } from 'zod';
-import { Button, ErrorBox, Field, Screen, Text } from '@/components/ui';
+import { BackButton, Button, ErrorBox, Field, Screen, Text } from '@/components/ui';
 import { api, isApiError, errorMessage } from '@/lib/api';
+import { defineStrings, useStrings } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { memberCodeRequestSchema, type MemberCodeSent } from '@/shared';
 import { radius, spacing, TAP, useColors } from '@/theme';
 
 type Input = z.input<typeof memberCodeRequestSchema>;
 type Body = z.output<typeof memberCodeRequestSchema>;
-type Channel = Body['channel'];
+
+const S = defineStrings({
+  en: {
+    title: 'Sign in',
+    intro: "Use the phone number your gym has for you. We'll send you a 6-digit code.",
+    phone: 'Phone number',
+    badPhone: 'Enter a valid phone number, e.g. 0788 123 456',
+    sendBy: 'Send the code by',
+    send: 'Send code',
+    staff: 'I work at a gym',
+  },
+  fr: {
+    title: 'Connexion',
+    intro: 'Utilisez le numéro que votre salle a pour vous. Nous vous enverrons un code à 6 chiffres.',
+    phone: 'Numéro de téléphone',
+    badPhone: 'Entrez un numéro valide, ex. 0788 123 456',
+    sendBy: 'Recevoir le code par',
+    send: 'Envoyer le code',
+    staff: 'Je travaille dans une salle',
+  },
+  rw: {
+    title: 'Injira',
+    intro: 'Koresha nimero ya telefoni gym yawe ifite. Turakoherereza kode y’imibare 6.',
+    phone: 'Nimero ya telefoni',
+    badPhone: 'Andika nimero nyayo, urugero 0788 123 456',
+    sendBy: 'Ohereza kode kuri',
+    send: 'Ohereza kode',
+    staff: 'Nkora kuri gym',
+  },
+});
 
 export default function SignIn() {
-  const { chooseMode } = useAuth();
+  const { chooseMode, resetMode } = useAuth();
+  const s = useStrings(S);
   const { control, handleSubmit, watch, setValue, formState } = useForm<Input, unknown, Body>({
     resolver: zodResolver(memberCodeRequestSchema),
     defaultValues: { phone: '', channel: 'SMS' },
@@ -39,9 +70,10 @@ export default function SignIn() {
 
   return (
     <Screen contentStyle={{ gap: spacing.lg }}>
-      <View style={{ gap: spacing.xs, marginTop: spacing.lg }}>
-        <Text variant="title">Sign in</Text>
-        <Text muted>Use the phone number your gym has for you. We'll send you a 6-digit code.</Text>
+      <BackButton onPress={() => void resetMode()} />
+      <View style={{ gap: spacing.xs }}>
+        <Text variant="title">{s.title}</Text>
+        <Text muted>{s.intro}</Text>
       </View>
 
       <Controller
@@ -49,7 +81,7 @@ export default function SignIn() {
         name="phone"
         render={({ field }) => (
           <Field
-            label="Phone number"
+            label={s.phone}
             placeholder="0788 123 456"
             keyboardType="phone-pad"
             autoComplete="tel"
@@ -59,13 +91,13 @@ export default function SignIn() {
             onChangeText={field.onChange}
             onBlur={field.onBlur}
             onSubmitEditing={() => void handleSubmit((b) => send.mutate(b))()}
-            error={formState.errors.phone?.message ?? (isApiError(send.error) ? send.error.field('phone') : undefined)}
+            error={formState.errors.phone ? s.badPhone : isApiError(send.error) ? send.error.field('phone') : undefined}
           />
         )}
       />
 
       <View style={{ gap: spacing.xs }}>
-        <Text variant="label">Send the code by</Text>
+        <Text variant="label">{s.sendBy}</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <ChannelOption icon="chatbox" label="SMS" selected={channel === 'SMS'} onPress={() => setValue('channel', 'SMS')} />
           <ChannelOption icon="logo-whatsapp" label="WhatsApp" selected={channel === 'WHATSAPP'} onPress={() => setValue('channel', 'WHATSAPP')} />
@@ -74,10 +106,10 @@ export default function SignIn() {
 
       {showError ? <ErrorBox message={errorMessage(send.error)} /> : null}
 
-      <Button title="Send code" icon="arrow-forward" loading={send.isPending} onPress={() => void handleSubmit((b) => send.mutate(b))()} />
+      <Button title={s.send} icon="arrow-forward" loading={send.isPending} onPress={() => void handleSubmit((b) => send.mutate(b))()} />
 
       <View style={{ flex: 1 }} />
-      <Button title="I work at a gym" kind="ghost" onPress={() => chooseMode('staff')} />
+      <Button title={s.staff} kind="ghost" onPress={() => chooseMode('staff')} />
     </Screen>
   );
 }

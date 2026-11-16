@@ -1,6 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
+import { useNotificationTaps, usePushRegistration } from '@/lib/push';
+import { defineStrings, useStrings } from '@/i18n';
 import { DoorProvider } from '@/lib/door';
+import { useLanguageSync } from '@/lib/language-sync';
+
+const S = defineStrings({
+  en: { door: 'Door', more: 'More' },
+  fr: { door: 'Entrée', more: 'Plus' },
+  rw: { door: 'Umuryango', more: 'Ibindi' },
+});
 import { useCan, useStaffMe } from '@/lib/queries';
 import { useColors } from '@/theme';
 
@@ -9,8 +18,14 @@ export default function StaffTabs() {
   const c = useColors();
   const me = useStaffMe();
   const can = useCan();
+  const s = useStrings(S);
   // Until /auth/me is known (first start offline: the cached one), try; the server refuses if not allowed.
   const door = !me.data || can('attendance.checkin');
+  usePushRegistration('staff', true);
+  useLanguageSync('staff', me.data ? me.data.user.language : undefined);
+  useNotificationTaps((d) => {
+    if (d.kind === 'claim.new' && d.claimId) router.push({ pathname: '/claim/[id]', params: { id: d.claimId } });
+  });
   return (
     <DoorProvider enabled={door}>
       <Tabs
@@ -24,11 +39,11 @@ export default function StaffTabs() {
       >
         <Tabs.Screen
           name="door"
-          options={{ title: 'Door', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'scan' : 'scan-outline'} size={24} color={color as string} /> }}
+          options={{ title: s.door, tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'scan' : 'scan-outline'} size={24} color={color as string} /> }}
         />
         <Tabs.Screen
           name="more"
-          options={{ title: 'More', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'menu' : 'menu-outline'} size={24} color={color as string} /> }}
+          options={{ title: s.more, tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'menu' : 'menu-outline'} size={24} color={color as string} /> }}
         />
       </Tabs>
     </DoorProvider>

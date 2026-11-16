@@ -24,7 +24,7 @@ interface AuthState {
   status: AuthStatus;
   memberId: string | null;
   chooseMode(mode: AppMode): Promise<void>;
-  /** Back to the welcome screen. */
+  /** Back to the welcome screen (from a sign-in screen). Keeps unsent door check-ins. */
   resetMode(): Promise<void>;
   /** After POST /member-auth/verify. */
   completeSignIn(login: MemberLogin): Promise<void>;
@@ -73,7 +73,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(t);
       setMemberId(savedMember);
       setStatus(savedMember ? 'signedIn' : 'needsGym');
-    })();
+    })().catch((e) => {
+      // Never hang on the spinner if the phone's storage can't be read: start from the welcome screen.
+      console.warn('[auth] could not read the saved session', e);
+      setStatus('welcome');
+    });
   }, []);
 
   useEffect(() => {
@@ -90,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetMode = useCallback(async () => {
-    await forget(false);
+    await forget(true);
     await appMode.clear();
     setStatus('welcome');
   }, [forget]);

@@ -7,14 +7,47 @@ One app for **gym members** and **gym staff**, built on the same REST API as the
 
 ```bash
 npm install
-cp .env.example .env.local   # set EXPO_PUBLIC_API_URL to your computer's LAN IP
-npx expo start               # scan the QR with Expo Go (same Wi-Fi as the backend)
+cp .env.example .env.local   # EXPO_PUBLIC_API_URL=http://localhost:4000/api for a local backend
+npm start                    # Expo Go: scan the QR from inside Expo Go, or press i / a for a simulator
 npm run typecheck
 npm run sync-shared          # re-copy ../backend/src/shared after backend changes
 ```
 
+Where it opens:
+- **`npm start`** (Expo Go): any phone with Expo Go on the same Wi-Fi as this computer, the iOS
+  simulator (`i`) or an Android emulator (`a`). No native build needed. Push notifications don't
+  work in Expo Go; everything else does.
+- **`npm run start:tunnel`**: a phone on another network. Metro goes through a tunnel, but the
+  backend doesn't: set `EXPO_PUBLIC_API_URL` to a URL the phone can reach (a deployed or tunnelled
+  backend).
+- **`npm run start:dev-build`**: the GymPin development build (needed for push). Build it once with
+  `npm run android` / `npm run ios` (needs a connected device or emulator; iOS needs Xcode 26.4+)
+  or in the cloud with `npx eas-cli@latest build --profile development`.
+
 Code layout: screens in `src/app` (Expo Router), API client / auth / queries in `src/lib`,
 UI pieces in `src/components`, theme in `src/theme`, copied backend rules in `src/shared`.
+
+## Languages
+
+English, French and Kinyarwanda (`src/i18n`). Each screen keeps its strings next to its code:
+
+```ts
+const S = defineStrings({ en: { title: 'Sign in', left: (n: number) => `${n} left` }, fr: { … }, rw: { … } });
+const s = useStrings(S); // s.title, s.left(3)
+```
+
+The type forces every language to have every string (same function arguments). Helpers outside
+components use `pick(S)`. The device language is used first; members choose under Me, staff under
+More, anyone on the welcome screen. Messages written by the server (errors, door messages, field
+errors) are English with a `code`: `errorMessage()` translates the codes the app meets (fr/rw) and
+shows the server's text otherwise. Door status messages ("Gold: 12 days left") are still English.
+
+The server keeps each person's language (it decides reminders, receipts, pushes, staff emails):
+sign-in sends the app's language (`POST /member-auth/verify {language}`); a language picked in the
+app is saved with `PATCH /member-auth/me` / `PATCH /auth/me {language}`; when nothing was picked in
+the app, the app takes the server's (`MemberMe.language`, `MeResponse.user.language`). The backend
+also speaks Swahili (`sw`); the app screens don't yet. **The French and Kinyarwanda texts need a
+native speaker's review.**
 
 ## What matters most
 
@@ -49,8 +82,8 @@ my check-in code, who is at the door) in one glance, without being taught.
 
 ## Talking to the API
 
-- Base URL from config (`EXPO_PUBLIC_API_URL`, e.g. `http://<your-LAN-IP>:4000/api` in dev; a
-  phone can't reach `localhost`).
+- Base URL from config (`EXPO_PUBLIC_API_URL`). In dev, a localhost / LAN address is swapped for
+  the address the phone loaded the app from (Metro's host), so a changing Wi-Fi IP needs no edit.
 - Always send `X-Client: mobile`. Sign-in answers then include `token`; store it in SecureStore
   and send `Authorization: Bearer <token>` on every request. Requests without a Bearer token
   (sign-in, code requests) need `X-Requested-With` (CSRF guard); the API client always sends it.
@@ -203,7 +236,9 @@ Ask the backend session for contract changes instead of working around the API.
 1. ✅ Expo project, theme, API client (token, errors), member sign-in + gym picker + Home.
 2. ✅ Member Card (QR) + Gym tab + "I paid" claim. (`npm test` checks the card code against the backend formula.)
 3. ✅ Staff sign-in + Door scanner + search, with the offline door (saved door list, scan queue, "Needs a look"). Tabs so far: Door · More.
-4. Push notifications, offline card, languages (EN / Kinyarwanda / FR).
+4. ✅ Push notifications (+ Messages inbox, staff "payment to confirm" screen), offline card (phase 2),
+   languages (EN / FR / Kinyarwanda). Push needs an EAS project id: run `npx eas-cli@latest init` once
+   (adds `extra.eas.projectId` to app.json) and use a dev build (Expo Go has no push on Android).
 
 ## Conventions
 

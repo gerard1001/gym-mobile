@@ -7,6 +7,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, ErrorBox, Field, Loading, Notice, Screen, Text } from '@/components/ui';
 import { WhenPaid } from '@/components/when-paid';
 import { api, errorMessage, isApiError } from '@/lib/api';
+import { defineStrings, useStrings } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { calendarDate, money } from '@/lib/format';
 import { keys, usePlans, usePortalMe } from '@/lib/queries';
@@ -27,12 +28,135 @@ type Method = (typeof CLAIM_METHODS)[number];
 type Kind = 'RENEW' | 'BALANCE';
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-const METHOD_LABEL: Record<Method, string> = { MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', BANK_TRANSFER: 'Bank' };
+const S = defineStrings({
+  en: {
+    noAppPay: (g: string) => `${g} doesn't take payments through the app. Please pay at the desk.`,
+    call: (p: string) => `Call ${p}`,
+    waiting: 'You already have payments waiting for the gym to check. Once they are confirmed you can send another.',
+    contact: 'Please contact the gym about your payment.',
+    back: 'Back to Home',
+    badAmount: 'Enter the amount you paid, e.g. 15000',
+    choosePlan: 'Choose a plan',
+    badReference: 'Enter the full transaction ID',
+    badPhone: 'Enter a valid phone number, e.g. 0788 123 456',
+    badTime: 'Check the date and time of your payment',
+    step1: 'What are you paying for?',
+    renew: 'Renew',
+    whatIOwe: 'What I owe',
+    youOwe: 'You owe',
+    dates: (price: string, from: string, to: string) => `${price} · ${from} to ${to}`,
+    save: (a: string) => ` (you save ${a})`,
+    step2: 'Pay the gym',
+    step3: 'Tell the gym you paid',
+    how: 'How did you pay?',
+    bank: 'Bank',
+    amount: (cur: string) => `Amount you sent (${cur})`,
+    reference: 'Transaction ID (if your message has one)',
+    referenceHint: 'In the SMS: TxId, Transaction ID or Ref. Leave empty for a transfer to a number.',
+    example: 'e.g. 1234567890',
+    fromNumber: 'Number you paid from',
+    payerName: 'Name on that account (if not yours)',
+    optional: 'Optional',
+    checkFields: 'Please check the fields marked in red.',
+    send: 'Send to the gym',
+    after: "The gym checks your payment and then renews your membership. You'll get a message.",
+    momoNumber: 'MTN MoMo number',
+    airtelNumber: 'Airtel Money number',
+    showsAs: (n: string) => `Shows as ${n}`,
+    dialCode: (c: string) => `Dial ${c}`,
+    dial: 'Dial',
+    copy: 'Copy',
+    copied: 'Copied',
+  },
+  fr: {
+    noAppPay: (g: string) => `${g} ne prend pas les paiements par l'application. Payez à l'accueil.`,
+    call: (p: string) => `Appeler le ${p}`,
+    waiting: "Vous avez déjà des paiements que la salle doit vérifier. Une fois confirmés, vous pourrez en envoyer un autre.",
+    contact: 'Contactez la salle au sujet de votre paiement.',
+    back: "Retour à l'accueil",
+    badAmount: 'Entrez le montant payé, ex. 15000',
+    choosePlan: 'Choisissez une formule',
+    badReference: "Entrez l'ID de transaction complet",
+    badPhone: 'Entrez un numéro valide, ex. 0788 123 456',
+    badTime: "Vérifiez la date et l'heure du paiement",
+    step1: 'Vous payez pour quoi ?',
+    renew: 'Renouveler',
+    whatIOwe: 'Ce que je dois',
+    youOwe: 'Vous devez',
+    dates: (price: string, from: string, to: string) => `${price} · du ${from} au ${to}`,
+    save: (a: string) => ` (vous économisez ${a})`,
+    step2: 'Payez la salle',
+    step3: 'Dites à la salle que vous avez payé',
+    how: 'Comment avez-vous payé ?',
+    bank: 'Banque',
+    amount: (cur: string) => `Montant envoyé (${cur})`,
+    reference: 'ID de transaction (si votre message en a un)',
+    referenceHint: 'Dans le SMS : TxId, Transaction ID ou Ref. Laissez vide pour un transfert vers un numéro.',
+    example: 'ex. 1234567890',
+    fromNumber: 'Numéro qui a payé',
+    payerName: 'Nom sur ce compte (si ce n’est pas le vôtre)',
+    optional: 'Facultatif',
+    checkFields: 'Vérifiez les champs en rouge.',
+    send: 'Envoyer à la salle',
+    after: 'La salle vérifie votre paiement puis renouvelle votre abonnement. Vous recevrez un message.',
+    momoNumber: 'Numéro MTN MoMo',
+    airtelNumber: 'Numéro Airtel Money',
+    showsAs: (n: string) => `Apparaît comme ${n}`,
+    dialCode: (c: string) => `Composez ${c}`,
+    dial: 'Composer',
+    copy: 'Copier',
+    copied: 'Copié',
+  },
+  rw: {
+    noAppPay: (g: string) => `${g} ntiyakira ubwishyu binyuze muri porogaramu. Ishyurira kuri gym.`,
+    call: (p: string) => `Hamagara ${p}`,
+    waiting: 'Usanzwe ufite ubwishyu gym itaragenzura. Nibumara kwemezwa, uzohereza ubundi.',
+    contact: 'Vugana na gym ku bijyanye n’ubwishyu bwawe.',
+    back: 'Subira Ahabanza',
+    badAmount: 'Andika amafaranga wishyuye, urugero 15000',
+    choosePlan: 'Hitamo ifatabuguzi',
+    badReference: 'Andika nimero y’igikorwa yuzuye',
+    badPhone: 'Andika nimero nyayo, urugero 0788 123 456',
+    badTime: 'Reba itariki n’isaha wishyuriyeho',
+    step1: 'Urishyura iki?',
+    renew: 'Kongera',
+    whatIOwe: 'Umwenda mfite',
+    youOwe: 'Urimo umwenda wa',
+    dates: (price: string, from: string, to: string) => `${price} · kuva ${from} kugeza ${to}`,
+    save: (a: string) => ` (uzigama ${a})`,
+    step2: 'Ishyura gym',
+    step3: 'Menyesha gym ko wishyuye',
+    how: 'Wishyuye ute?',
+    bank: 'Banki',
+    amount: (cur: string) => `Amafaranga wohereje (${cur})`,
+    reference: 'Nimero y’igikorwa (niba ubutumwa bwawe buyifite)',
+    referenceHint: 'Muri SMS: TxId, Transaction ID cyangwa Ref. Siga ubusa niba wohereje kuri nimero.',
+    example: 'urugero 1234567890',
+    fromNumber: 'Nimero wishyuriyeho',
+    payerName: 'Izina riri kuri iyo konti (niba atari iryawe)',
+    optional: 'Si ngombwa',
+    checkFields: 'Reba ahanditse mu mutuku.',
+    send: 'Ohereza kuri gym',
+    after: 'Gym igenzura ubwishyu bwawe hanyuma ikongera ubunyamuryango bwawe. Uzabona ubutumwa.',
+    momoNumber: 'Nimero ya MTN MoMo',
+    airtelNumber: 'Nimero ya Airtel Money',
+    showsAs: (n: string) => `Igaragara nka ${n}`,
+    dialCode: (c: string) => `Kanda ${c}`,
+    dial: 'Kanda',
+    copy: 'Koporora',
+    copied: 'Byakoporowe',
+  },
+});
+type Str = (typeof S)['en'];
+
+const methodLabel = (m: Method, s: Str) => (m === 'MTN_MOMO' ? 'MTN MoMo' : m === 'AIRTEL_MONEY' ? 'Airtel Money' : s.bank);
+const FIELD_MESSAGE: Record<string, keyof Str> = { amount: 'badAmount', planId: 'choosePlan', reference: 'badReference', payerPhone: 'badPhone', paidAt: 'badTime' };
 
 /** "I paid": the member paid the gym directly (MoMo / Airtel / bank) and tells it so; staff confirm. */
 export default function Pay() {
   const portal = usePortalMe();
   const plans = usePlans();
+  const s = useStrings(S);
 
   if (portal.isPending || plans.isPending) return <Loading />;
   const me = portal.data;
@@ -41,8 +165,8 @@ export default function Pay() {
   if (!me.payTo || !me.payTo.enabled) {
     return (
       <Screen edges={['bottom']}>
-        <Notice icon="storefront">{me.gym.name} doesn't take payments through the app. Please pay at the desk.</Notice>
-        {me.gym.phone ? <Button title={`Call ${formatPhone(me.gym.phone)}`} kind="secondary" icon="call" onPress={() => Linking.openURL(`tel:${me.gym.phone}`)} /> : null}
+        <Notice icon="storefront">{s.noAppPay(me.gym.name)}</Notice>
+        {me.gym.phone ? <Button title={s.call(formatPhone(me.gym.phone))} kind="secondary" icon="call" onPress={() => Linking.openURL(`tel:${me.gym.phone}`)} /> : null}
       </Screen>
     );
   }
@@ -52,10 +176,10 @@ export default function Pay() {
       <Screen edges={['bottom']}>
         <Notice icon="hourglass">
           {waiting > 0
-            ? 'You already have payments waiting for the gym to check. Once they are confirmed you can send another.'
-            : 'Please contact the gym about your payment.'}
+            ? s.waiting
+            : s.contact}
         </Notice>
-        <Button title="Back to Home" kind="secondary" onPress={() => router.back()} />
+        <Button title={s.back} kind="secondary" onPress={() => router.back()} />
       </Screen>
     );
   }
@@ -66,6 +190,7 @@ export default function Pay() {
 function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymPaymentDetails; plans: PortalPlan[]; balance: number; currency: string; memberPhone: string }) {
   const qc = useQueryClient();
   const c = useColors();
+  const s = useStrings(S);
   const { memberId } = useAuth();
   const canRenew = plans.some((p) => p.options.length > 0);
   const [kind, setKind] = useState<Kind>(canRenew ? 'RENEW' : 'BALANCE');
@@ -118,9 +243,11 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
       const errs: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? 'form');
-        errs[key === 'priceOptionId' ? 'planId' : key] ??= issue.message;
+        const field = key === 'priceOptionId' ? 'planId' : key;
+        const known = FIELD_MESSAGE[field];
+        errs[field] ??= known ? (s[known] as string) : issue.message;
       }
-      if (amount === null) errs.amount = 'Enter the amount you paid, e.g. 15000';
+      if (amount === null) errs.amount = s.badAmount;
       setErrors(errs);
       return;
     }
@@ -133,17 +260,17 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
   return (
     <Screen edges={['bottom']}>
       {/* 1. What for */}
-      <Step n={1} title="What are you paying for?">
+      <Step n={1} title={s.step1}>
         {canRenew && balance > 0 ? (
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Choice label="Renew" icon="refresh" selected={kind === 'RENEW'} onPress={() => setKind('RENEW')} />
-            <Choice label="What I owe" icon="wallet" selected={kind === 'BALANCE'} onPress={() => setKind('BALANCE')} />
+            <Choice label={s.renew} icon="refresh" selected={kind === 'RENEW'} onPress={() => setKind('RENEW')} />
+            <Choice label={s.whatIOwe} icon="wallet" selected={kind === 'BALANCE'} onPress={() => setKind('BALANCE')} />
           </View>
         ) : null}
 
         {kind === 'BALANCE' ? (
           <Card>
-            <Text muted>You owe</Text>
+            <Text muted>{s.youOwe}</Text>
             <Text variant="title">{money(balance, currency)}</Text>
           </Card>
         ) : (
@@ -163,8 +290,8 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
             {errors.planId ? <Text style={{ color: c.danger }}>{errors.planId}</Text> : null}
             {selected ? (
               <Notice icon="calendar">
-                {money(selected.price, currency)} · {calendarDate(selected.startDate)} to {calendarDate(selected.endDate)}
-                {selected.discountAmount > 0 ? ` (you save ${money(selected.discountAmount, currency)})` : ''}
+                {s.dates(money(selected.price, currency), calendarDate(selected.startDate), calendarDate(selected.endDate))}
+                {selected.discountAmount > 0 ? s.save(money(selected.discountAmount, currency)) : ''}
               </Notice>
             ) : null}
             {preview.error ? <ErrorBox message={errorMessage(preview.error)} /> : null}
@@ -173,24 +300,24 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
       </Step>
 
       {/* 2. How to pay */}
-      <Step n={2} title="Pay the gym">
-        <PayToDetails payTo={payTo} />
+      <Step n={2} title={s.step2}>
+        <PayToDetails payTo={payTo} s={s} />
       </Step>
 
       {/* 3. Tell the gym */}
-      <Step n={3} title="Tell the gym you paid">
+      <Step n={3} title={s.step3}>
         {methods.length > 1 ? (
           <View style={{ gap: spacing.xs }}>
-            <Text variant="label">How did you pay?</Text>
+            <Text variant="label">{s.how}</Text>
             <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
               {methods.map((m) => (
-                <Choice key={m} label={METHOD_LABEL[m]} selected={method === m} onPress={() => setMethod(m)} />
+                <Choice key={m} label={methodLabel(m, s)} selected={method === m} onPress={() => setMethod(m)} />
               ))}
             </View>
           </View>
         ) : null}
         <Field
-          label={`Amount you sent (${currency})`}
+          label={s.amount(currency)}
           value={amountText}
           onChangeText={setAmountText}
           keyboardType="number-pad"
@@ -198,38 +325,38 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
           error={errors.amount}
         />
         <Field
-          label="Transaction ID (if your message has one)"
+          label={s.reference}
           value={reference}
           onChangeText={setReference}
           autoCapitalize="characters"
           autoCorrect={false}
-          placeholder="e.g. 1234567890"
-          hint="In the SMS: TxId, Transaction ID or Ref. Leave empty for a transfer to a number."
+          placeholder={s.example}
+          hint={s.referenceHint}
           error={errors.reference}
         />
         <Field
-          label="Number you paid from"
+          label={s.fromNumber}
           value={payerPhone}
           onChangeText={setPayerPhone}
           keyboardType="phone-pad"
           error={errors.payerPhone}
         />
         <Field
-          label="Name on that account (if not yours)"
+          label={s.payerName}
           value={payerName}
           onChangeText={setPayerName}
-          placeholder="Optional"
+          placeholder={s.optional}
           error={errors.payerName}
         />
         <WhenPaid value={paidAt} onChange={setPaidAt} error={errors.paidAt} />
       </Step>
 
       {send.error && !(isApiError(send.error) && send.error.fieldErrors) ? <ErrorBox message={errorMessage(send.error)} /> : null}
-      {Object.keys(errors).length > 0 ? <Notice icon="alert-circle">Please check the fields marked in red.</Notice> : null}
+      {Object.keys(errors).length > 0 ? <Notice icon="alert-circle">{s.checkFields}</Notice> : null}
 
-      <Button title="Send to the gym" icon="paper-plane" kind="pop" loading={send.isPending} onPress={submit} />
+      <Button title={s.send} icon="paper-plane" kind="pop" loading={send.isPending} onPress={submit} />
       <Text variant="small" muted style={{ textAlign: 'center' }}>
-        The gym checks your payment and then renews your membership. You'll get a message.
+        {s.after}
       </Text>
     </Screen>
   );
@@ -243,21 +370,21 @@ function availableMethods(p: GymPaymentDetails): Method[] {
   return list.length ? list : ['MTN_MOMO'];
 }
 
-function PayToDetails({ payTo }: { payTo: GymPaymentDetails }) {
+function PayToDetails({ payTo, s }: { payTo: GymPaymentDetails; s: Str }) {
   return (
     <Card style={{ padding: 0, overflow: 'hidden' }}>
       {payTo.momoPayCode ? (
         <PayLine
           title="MTN MoMo Pay"
           value={payTo.momoPayCode}
-          detail={payTo.momoPayCodeName ? `Shows as ${payTo.momoPayCodeName}` : `Dial *182*8*1*${payTo.momoPayCode}#`}
-          action={{ label: 'Dial', icon: 'keypad', onPress: () => Linking.openURL(`tel:${encodeURIComponent(`*182*8*1*${payTo.momoPayCode}#`)}`) }}
+          detail={payTo.momoPayCodeName ? s.showsAs(payTo.momoPayCodeName) : s.dialCode(`*182*8*1*${payTo.momoPayCode}#`)}
+          action={{ label: s.dial, icon: 'keypad', onPress: () => Linking.openURL(`tel:${encodeURIComponent(`*182*8*1*${payTo.momoPayCode}#`)}`) }}
         />
       ) : null}
-      {payTo.momoNumber ? <PayLine title="MTN MoMo number" value={formatPhone(payTo.momoNumber)} copy={payTo.momoNumber} detail={payTo.momoName ?? undefined} /> : null}
-      {payTo.airtelNumber ? <PayLine title="Airtel Money number" value={formatPhone(payTo.airtelNumber)} copy={payTo.airtelNumber} detail={payTo.airtelName ?? undefined} /> : null}
+      {payTo.momoNumber ? <PayLine title={s.momoNumber} value={formatPhone(payTo.momoNumber)} copy={payTo.momoNumber} detail={payTo.momoName ?? undefined} /> : null}
+      {payTo.airtelNumber ? <PayLine title={s.airtelNumber} value={formatPhone(payTo.airtelNumber)} copy={payTo.airtelNumber} detail={payTo.airtelName ?? undefined} /> : null}
       {payTo.bankAccount ? (
-        <PayLine title={payTo.bankName ?? 'Bank'} value={payTo.bankAccount} detail={payTo.bankAccountName ?? undefined} />
+        <PayLine title={payTo.bankName ?? s.bank} value={payTo.bankAccount} detail={payTo.bankAccountName ?? undefined} />
       ) : null}
       {payTo.note ? (
         <View style={{ padding: spacing.md }}>
@@ -282,6 +409,7 @@ function PayLine({
   action?: { label: string; icon: IconName; onPress: () => void };
 }) {
   const c = useColors();
+  const s = useStrings(S);
   const [copied, setCopied] = useState(false);
   const doCopy = async () => {
     await Clipboard.setStringAsync(copy ?? value);
@@ -306,7 +434,7 @@ function PayLine({
       {action ? (
         <Button title={action.label} icon={action.icon} kind="secondary" onPress={action.onPress} />
       ) : (
-        <Button title={copied ? 'Copied' : 'Copy'} icon={copied ? 'checkmark' : 'copy'} kind="secondary" onPress={() => void doCopy()} />
+        <Button title={copied ? s.copied : s.copy} icon={copied ? 'checkmark' : 'copy'} kind="secondary" onPress={() => void doCopy()} />
       )}
     </View>
   );

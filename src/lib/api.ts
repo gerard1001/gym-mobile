@@ -1,4 +1,23 @@
+import { defineStrings, getLang, pick } from '@/i18n';
 import { API_URL, REQUEST_TIMEOUT_MS } from './config';
+
+const S = defineStrings({
+  en: {
+    generic: 'Something went wrong. Please try again.',
+    network: 'No connection to GymPin. Check your internet and try again.',
+    server: 'GymPin is having trouble right now. Please try again in a minute.',
+  },
+  fr: {
+    generic: "Une erreur s'est produite. Réessayez.",
+    network: 'Pas de connexion à GymPin. Vérifiez votre internet et réessayez.',
+    server: 'GymPin a un problème en ce moment. Réessayez dans une minute.',
+  },
+  rw: {
+    generic: 'Habaye ikibazo. Ongera ugerageze.',
+    network: 'Nta murandasi uhari. Reba interineti yawe hanyuma wongere ugerageze.',
+    server: 'GymPin ifite ikibazo ubu. Ongera ugerageze mu munota umwe.',
+  },
+});
 
 /**
  * An error from the API ({ code, message, fieldErrors?, ...extra }) or from the network.
@@ -30,10 +49,90 @@ export class ApiError extends Error {
 
 export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
 
+/**
+ * API errors are English with a stable `code`. In French and Kinyarwanda, show our own text for
+ * the codes the app meets; otherwise (and in English) the server's message, which is more specific.
+ */
+const CODES: Record<'fr' | 'rw', Record<string, string>> = {
+  fr: {
+    VALIDATION_FAILED: 'Corrigez les champs indiqués.',
+    UNAUTHENTICATED: 'Votre session est terminée. Reconnectez-vous.',
+    MEMBER_UNAUTHENTICATED: 'Votre session est terminée. Reconnectez-vous.',
+    FORBIDDEN: "Vous n'avez pas le droit de faire ceci.",
+    ACCOUNT_SUSPENDED: 'Votre compte est suspendu. Contactez le support.',
+    NOT_FOUND: 'Introuvable.',
+    INTERNAL: "Une erreur s'est produite. Réessayez.",
+    NO_GYM: "Choisissez d'abord une salle.",
+    INVALID_CREDENTIALS: 'E-mail ou mot de passe incorrect.',
+    CODE_RECENTLY_SENT: "Un code vient d'être envoyé. Attendez un peu avant d'en demander un autre.",
+    TOO_MANY_CODES: 'Trop de codes demandés. Réessayez dans une heure.',
+    CODE_EXPIRED: 'Ce code a expiré. Demandez-en un nouveau.',
+    NO_MEMBERSHIP: "Ce numéro n'est membre d'aucune salle sur GymPin. Demandez à votre salle de vous ajouter.",
+    NOT_YOUR_MEMBERSHIP: "Ce n'est pas une de vos salles.",
+    MEMBER_ARCHIVED: 'Contactez la salle.',
+    FEATURE_NOT_IN_PLAN: "Cette salle n'offre pas ce service.",
+    CLAIMS_OFF: "Cette salle ne prend pas les paiements ainsi. Payez à l'accueil.",
+    TOO_MANY_PENDING: 'Vous avez déjà des paiements en attente de confirmation.',
+    DUPLICATE_CLAIM: 'Vous avez déjà envoyé ce paiement.',
+    DUPLICATE_REFERENCE: 'Cet ID de transaction est déjà enregistré.',
+    NOTHING_OWED: "Vous n'avez rien à payer pour le moment.",
+    PLAN_NOT_AVAILABLE: "Cette formule n'est pas disponible en ligne. Demandez à l'accueil.",
+    CLAIM_DECIDED: 'Ce paiement a déjà été traité.',
+    CLAIM_BUSY: "Quelqu'un traite déjà ce paiement.",
+    SIGNUP_CLOSED: 'Les inscriptions à cet événement sont fermées.',
+    EVENT_CANCELLED: 'Cet événement a été annulé.',
+    EVENT_STARTED: "L'événement a déjà commencé.",
+    ALREADY_CANCELLED: 'Cette inscription était déjà annulée.',
+    QR_EXPIRED: 'Ce code a expiré. Demandez au membre de rouvrir sa carte.',
+    QR_INVALID: "Cette carte n'est pas valable. Cherchez le membre par son nom.",
+    DUPLICATE_VISIT: 'Une visite est déjà enregistrée à cette heure.',
+    MEMBER_MERGED: 'Ce membre a été fusionné avec un autre.',
+  },
+  rw: {
+    VALIDATION_FAILED: 'Kosora ahagaragajwe.',
+    UNAUTHENTICATED: 'Igihe cyawe cyarangiye. Ongera winjire.',
+    MEMBER_UNAUTHENTICATED: 'Igihe cyawe cyarangiye. Ongera winjire.',
+    FORBIDDEN: 'Nta burenganzira ufite bwo gukora ibi.',
+    ACCOUNT_SUSPENDED: 'Konti yawe yarahagaritswe. Vugana n’ubufasha.',
+    NOT_FOUND: 'Ntibyabonetse.',
+    INTERNAL: 'Habaye ikibazo. Ongera ugerageze.',
+    NO_GYM: 'Banza uhitemo gym.',
+    INVALID_CREDENTIALS: 'Imeyili cyangwa ijambo ry’ibanga si byo.',
+    CODE_RECENTLY_SENT: 'Kode imaze koherezwa. Tegereza gato mbere yo gusaba indi.',
+    TOO_MANY_CODES: 'Wasabye kode nyinshi. Ongera ugerageze nyuma y’isaha imwe.',
+    CODE_EXPIRED: 'Iyo kode yarangiye. Saba indi nshya.',
+    NO_MEMBERSHIP: 'Iyi nimero si iy’umunyamuryango wa gym iyo ari yo yose kuri GymPin. Saba gym yawe ikwandike.',
+    NOT_YOUR_MEMBERSHIP: 'Iyi si gym yawe.',
+    MEMBER_ARCHIVED: 'Vugana na gym.',
+    FEATURE_NOT_IN_PLAN: 'Iyi gym ntitanga iyi serivisi.',
+    CLAIMS_OFF: 'Iyi gym ntiyakira ubwishyu muri ubu buryo. Ishyurira kuri gym.',
+    TOO_MANY_PENDING: 'Usanzwe ufite ubwishyu butegereje kwemezwa.',
+    DUPLICATE_CLAIM: 'Wamaze kohereza ubu bwishyu.',
+    DUPLICATE_REFERENCE: 'Iyi nimero y’igikorwa isanzwe yanditswe.',
+    NOTHING_OWED: 'Nta kintu ugomba kwishyura ubu.',
+    PLAN_NOT_AVAILABLE: 'Iri fatabuguzi ntiriboneka kuri interineti. Baza kuri gym.',
+    CLAIM_DECIDED: 'Ubu bwishyu bwamaze gukemurwa.',
+    CLAIM_BUSY: 'Hari undi uri gukemura ubu bwishyu.',
+    SIGNUP_CLOSED: 'Kwiyandikisha kuri iki gikorwa byafunzwe.',
+    EVENT_CANCELLED: 'Iki gikorwa cyahagaritswe.',
+    EVENT_STARTED: 'Igikorwa cyamaze gutangira.',
+    ALREADY_CANCELLED: 'Uku kwiyandikisha kwari kwarahagaritswe.',
+    QR_EXPIRED: 'Iyi kode yarangiye. Saba umunyamuryango yongere afungure ikarita ye.',
+    QR_INVALID: 'Iyi karita ntiyemewe. Shakisha umunyamuryango ukoresheje izina.',
+    DUPLICATE_VISIT: 'Hari uruzinduko rwanditswe muri icyo gihe.',
+    MEMBER_MERGED: 'Uyu munyamuryango yahujwe n’undi.',
+  },
+};
+
 /** What to show for any error, with a next step. */
 export function errorMessage(e: unknown): string {
-  if (isApiError(e)) return e.message;
-  return 'Something went wrong. Please try again.';
+  if (isApiError(e)) {
+    if (e.isNetwork) return pick(S).network;
+    const lang = getLang();
+    if (lang !== 'en') return CODES[lang][e.code] ?? (e.status >= 500 ? pick(S).server : e.message);
+    return e.message;
+  }
+  return pick(S).generic;
 }
 
 interface Session {
@@ -91,7 +190,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
       signal: controller.signal,
     });
   } catch {
-    throw new ApiError(0, 'NETWORK', 'No connection to GymPin. Check your internet and try again.', undefined, {});
+    throw new ApiError(0, 'NETWORK', pick(S).network, undefined, {});
   } finally {
     clearTimeout(timer);
   }
@@ -115,7 +214,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     const err = new ApiError(
       res.status,
       code ?? `HTTP_${res.status}`,
-      message ?? (res.status >= 500 ? 'GymPin is having trouble right now. Please try again in a minute.' : 'Something went wrong. Please try again.'),
+      message ?? (res.status >= 500 ? pick(S).server : pick(S).generic),
       fieldErrors,
       extra,
     );

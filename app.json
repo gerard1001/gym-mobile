@@ -40,7 +40,15 @@
           "enableBackgroundPlayback": false
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "color": "#1b6c74",
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "scheme": "gympin",
     "experiments": {

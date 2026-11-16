@@ -5,10 +5,84 @@ import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { calendarDate } from '@/lib/format';
 import type { CheckInResponse, DoorListMember, DoorView } from '@/shared';
+import { defineStrings, useStrings } from '@/i18n';
 import { palette, radius, spacing, TAP, useColors } from '@/theme';
-import { Button, Text } from './ui';
+import { BackButton, Button, Text } from './ui';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
+
+const S = defineStrings({
+  en: {
+    member: (n: string) => `Member ${n}`,
+    next: 'Next',
+    why: 'Why are you letting them in?',
+    reasons: 'Paying today|Manager said yes|Paid at the desk',
+    typeReason: 'Or type a reason',
+    letIn: 'Let in',
+    back: 'Back',
+    cancel: 'Cancel',
+    letInAnyway: 'Let in anyway',
+    turnAway: 'Turn away',
+    stop: 'Stop',
+    check: 'Check',
+    ok: 'OK',
+    alreadyIn: 'Already in',
+    welcome: 'Welcome',
+    notOnList: 'Not on the list',
+    notOnListMsg: 'This card is not on the saved door list. Search by name, or decide yourself.',
+    offline: 'Offline: from the saved door list. The card is checked when the phone is back online.',
+    until: (d: string) => ` · until ${d}`,
+    turnedAway: 'Turned away',
+    queued: 'Saved on this phone. It is sent to the gym when you are back online.',
+  },
+  fr: {
+    member: (n: string) => `Membre ${n}`,
+    next: 'Suivant',
+    why: 'Pourquoi le laisser entrer ?',
+    reasons: "Paie aujourd'hui|Le manager a dit oui|Payé à l'accueil",
+    typeReason: 'Ou écrivez une raison',
+    letIn: 'Laisser entrer',
+    back: 'Retour',
+    cancel: 'Annuler',
+    letInAnyway: 'Laisser entrer quand même',
+    turnAway: 'Refuser',
+    stop: 'Stop',
+    check: 'Attention',
+    ok: 'OK',
+    alreadyIn: 'Déjà entré',
+    welcome: 'Bienvenue',
+    notOnList: 'Pas sur la liste',
+    notOnListMsg: "Cette carte n'est pas sur la liste enregistrée. Cherchez par nom, ou décidez vous-même.",
+    offline: 'Hors ligne : depuis la liste enregistrée. La carte est vérifiée quand le téléphone revient en ligne.',
+    until: (d: string) => ` · jusqu'au ${d}`,
+    turnedAway: 'Refusé',
+    queued: "Enregistré sur ce téléphone. Envoyé à la salle dès le retour d'internet.",
+  },
+  rw: {
+    member: (n: string) => `Umunyamuryango ${n}`,
+    next: 'Ukurikira',
+    why: 'Kuki umwinjiza?',
+    reasons: 'Ari bwishyure uyu munsi|Umuyobozi yemeye|Yishyuriye kuri gym',
+    typeReason: 'Cyangwa wandike impamvu',
+    letIn: 'Mwinjize',
+    back: 'Subira inyuma',
+    cancel: 'Hagarika',
+    letInAnyway: 'Mwinjize uko byagenda kose',
+    turnAway: 'Mwangire',
+    stop: 'Hagarara',
+    check: 'Reba neza',
+    ok: 'Ni byiza',
+    alreadyIn: 'Yamaze kwinjira',
+    welcome: 'Murakaza neza',
+    notOnList: 'Ntari ku rutonde',
+    notOnListMsg: 'Iyi karita ntiri ku rutonde rwabitswe. Shakisha ukoresheje izina, cyangwa wifatire icyemezo.',
+    offline: 'Nta murandasi: biva ku rutonde rwabitswe. Ikarita igenzurwa telefoni nisubirana interineti.',
+    until: (d: string) => ` · kugeza ${d}`,
+    turnedAway: 'Yangiwe',
+    queued: 'Byabitswe kuri iyi telefoni. Bizoherezwa kuri gym interineti nigaruka.',
+  },
+});
+type Str = (typeof S)['en'];
 
 export type DoorTarget = { qr: string } | { memberId: string };
 
@@ -65,7 +139,8 @@ export function DoorResultView({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [reason, setReason] = useState<string | null>(null);
-  const v = describe(result);
+  const s = useStrings(S);
+  const v = describe(result, s);
   const tone = TONES[resultTone(result)];
 
   const blocked =
@@ -77,6 +152,8 @@ export function DoorResultView({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: tone.bg, paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.md }]}>
       <ScrollView contentContainerStyle={{ padding: spacing.md, gap: spacing.md, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        {/* Wrong person or scanned by mistake: close without recording anything. */}
+        {needsDecision(result) && reason === null ? <BackButton label={s.cancel} color={tone.fg} onPress={() => !busy && onDone()} /> : null}
         <View style={{ alignItems: 'center', gap: spacing.sm }}>
           <Ionicons name={v.icon} size={64} color={tone.fg} />
           <Text variant="hero" style={{ color: tone.fg, textAlign: 'center' }}>
@@ -96,7 +173,7 @@ export function DoorResultView({
             <Text variant="title" style={{ color: tone.fg, textAlign: 'center' }}>
               {v.name}
             </Text>
-            {v.number ? <Text style={{ color: tone.fg, opacity: 0.85 }}>Member {v.number}</Text> : null}
+            {v.number ? <Text style={{ color: tone.fg, opacity: 0.85 }}>{s.member(v.number)}</Text> : null}
           </View>
         ) : null}
 
@@ -115,32 +192,32 @@ export function DoorResultView({
         <View style={{ flex: 1 }} />
 
         {!needsDecision(result) ? (
-          <Button title="Next" icon="scan" kind="secondary" onPress={onDone} style={styles.big} />
+          <Button title={s.next} icon="scan" kind="secondary" onPress={onDone} style={styles.big} />
         ) : reason !== null ? (
           <View style={{ gap: spacing.sm }}>
-            <Text style={{ color: tone.fg, fontWeight: '700' }}>Why are you letting them in?</Text>
+            <Text style={{ color: tone.fg, fontWeight: '700' }}>{s.why}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {['Paying today', 'Manager said yes', 'Paid at the desk'].map((r) => (
+              {s.reasons.split('|').map((r) => (
                 <Button key={r} title={r} kind="secondary" onPress={() => setReason(r)} style={{ flexGrow: 1, minHeight: TAP }} />
               ))}
             </View>
             <TextInput
               value={reason}
               onChangeText={setReason}
-              placeholder="Or type a reason"
+              placeholder={s.typeReason}
               placeholderTextColor={c.textMuted}
               style={[styles.reason, { backgroundColor: c.surface, color: c.text }]}
             />
-            <Button title="Let in" icon="checkmark" kind="primary" loading={busy} disabled={reason.trim().length < 3} onPress={() => onLetIn(reason.trim())} style={styles.big} />
-            <Button title="Back" kind="secondary" disabled={busy} onPress={() => setReason(null)} />
+            <Button title={s.letIn} icon="checkmark" kind="primary" loading={busy} disabled={reason.trim().length < 3} onPress={() => onLetIn(reason.trim())} style={styles.big} />
+            <Button title={s.back} kind="secondary" disabled={busy} onPress={() => setReason(null)} />
           </View>
         ) : (
           <View style={{ gap: spacing.sm }}>
             {!blocked ? (
-              <Button title="Let in" icon="checkmark-circle" kind="secondary" loading={busy} onPress={() => onLetIn()} style={styles.big} />
+              <Button title={s.letIn} icon="checkmark-circle" kind="secondary" loading={busy} onPress={() => onLetIn()} style={styles.big} />
             ) : mayOverride ? (
               <Button
-                title="Let in anyway"
+                title={s.letInAnyway}
                 icon="key"
                 kind="secondary"
                 disabled={busy}
@@ -149,7 +226,7 @@ export function DoorResultView({
                 style={styles.big}
               />
             ) : null}
-            <Button title="Turn away" icon="close-circle" kind="secondary" disabled={busy} onPress={onTurnAway} style={styles.big} />
+            <Button title={s.turnAway} icon="close-circle" kind="secondary" disabled={busy} onPress={onTurnAway} style={styles.big} />
           </View>
         )}
       </ScrollView>
@@ -157,9 +234,8 @@ export function DoorResultView({
   );
 }
 
-const OFFLINE_NOTE = 'Offline: from the saved door list. The card is checked when the phone is back online.';
 
-function describe(r: DoorResult): {
+function describe(r: DoorResult, s: Str): {
   icon: IconName;
   title: string;
   name?: string;
@@ -176,7 +252,7 @@ function describe(r: DoorResult): {
       const { view } = r;
       return {
         icon: icon(t),
-        title: view.blocked ? 'Stop' : view.warning ? 'Check' : 'OK',
+        title: view.blocked ? s.stop : view.warning ? s.check : s.ok,
         name: view.member.fullName,
         number: view.member.memberNumber,
         photoUrl: view.member.photoUrl,
@@ -187,29 +263,29 @@ function describe(r: DoorResult): {
     }
     case 'online': {
       const { res } = r;
-      const title = res.outcome === 'REFUSED' ? 'Stop' : res.outcome === 'ALREADY_IN' ? 'Already in' : 'Welcome';
+      const title = res.outcome === 'REFUSED' ? s.stop : res.outcome === 'ALREADY_IN' ? s.alreadyIn : s.welcome;
       return { icon: icon(t), title, name: res.member.fullName, number: res.member.memberNumber, photoUrl: res.member.photoUrl, message: res.message };
     }
     case 'offline': {
       const m = r.member;
-      if (!m) return { icon: 'help-circle', title: 'Not on the list', message: 'This card is not on the saved door list. Search by name, or decide yourself.', note: OFFLINE_NOTE };
-      const until = m.validUntil && !m.blocked ? ` · until ${calendarDate(m.validUntil)}` : '';
+      if (!m) return { icon: 'help-circle', title: s.notOnList, message: s.notOnListMsg, note: s.offline };
+      const until = m.validUntil && !m.blocked ? s.until(calendarDate(m.validUntil)) : '';
       return {
         icon: icon(t),
-        title: m.blocked ? 'Stop' : m.warning ? 'Check' : 'OK',
+        title: m.blocked ? s.stop : m.warning ? s.check : s.ok,
         name: m.fullName,
         number: m.memberNumber,
         photoUrl: m.photoUrl,
         message: `${m.message}${until}`,
-        note: OFFLINE_NOTE,
+        note: s.offline,
       };
     }
     case 'decided':
       return {
         icon: r.letIn ? 'checkmark-circle' : 'remove-circle',
-        title: r.letIn ? 'Let in' : 'Turned away',
+        title: r.letIn ? s.letIn : s.turnedAway,
         name: r.name,
-        note: r.queued ? 'Saved on this phone. It is sent to the gym when you are back online.' : undefined,
+        note: r.queued ? s.queued : undefined,
       };
     case 'error':
       return { icon: 'alert-circle', title: r.title, message: r.message };

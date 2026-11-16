@@ -1,12 +1,20 @@
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Platform, View } from 'react-native';
 import { instantDate, clock } from '@/lib/format';
+import { defineStrings, useStrings } from '@/i18n';
 import { spacing, useColors } from '@/theme';
 import { Button, Text } from './ui';
+
+const S = defineStrings({
+  en: { when: 'When did you pay?', hint: 'Use the time in your payment message.' },
+  fr: { when: 'Quand avez-vous payé ?', hint: "Utilisez l'heure de votre message de paiement." },
+  rw: { when: 'Wishyuye ryari?', hint: 'Koresha isaha iri mu butumwa bw’ubwishyu.' },
+});
 
 /** Date + time of the payment (from the MoMo / bank message). Never in the future, at most 30 days back. */
 export function WhenPaid({ value, onChange, error }: { value: Date; onChange: (d: Date) => void; error?: string }) {
   const c = useColors();
+  const s = useStrings(S);
   const now = new Date();
   const min = new Date(now.getTime() - 30 * 24 * 3600_000);
 
@@ -24,7 +32,7 @@ export function WhenPaid({ value, onChange, error }: { value: Date; onChange: (d
 
   return (
     <View style={{ gap: spacing.xs }}>
-      <Text variant="label">When did you pay?</Text>
+      <Text variant="label">{s.when}</Text>
       {Platform.OS === 'ios' ? (
         <DateTimePicker
           value={value}
@@ -42,7 +50,7 @@ export function WhenPaid({ value, onChange, error }: { value: Date; onChange: (d
         </View>
       )}
       <Text variant="small" style={{ color: error ? c.danger : c.textMuted }}>
-        {error ?? 'Use the time in your payment message.'}
+        {error ?? s.hint}
       </Text>
     </View>
   );
