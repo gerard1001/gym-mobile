@@ -420,6 +420,11 @@ export const createSubscriptionSchema = z
     /** Money taken at the desk now. Paid by whoever pays for the membership; above the price is kept as credit. */
     payment: salePaymentSchema.optional(),
     /**
+     * Pay from the payer's credit first. Credit settles what they already owe (oldest first),
+     * then this membership; `payment` (if any) pays what is still owed on it.
+     */
+    useCredit: z.boolean().default(false),
+    /**
      * What to do when the dates overlap another membership (a sale that overlaps fails with
      * 409 OVERLAP until one is chosen): START_AFTER moves the start to after them; REPLACE ends
      * them the day before this one starts (upgrades); STACK keeps both (needs a reason).
@@ -1227,6 +1232,21 @@ export const portalPreviewSchema = z
   .refine((v) => v.planId || v.priceOptionId, { message: 'Choose a plan', path: ['planId'] });
 
 /**
+ * POST /portal/renew-with-credit — the member's credit covers the whole price (preview
+ * credit.toThis === price): the membership is made at once, no payment and no staff check.
+ * `expectedPrice` is the preview's price; a different price now is 409 PRICE_CHANGED.
+ */
+export const portalCreditRenewSchema = z
+  .object({
+    planId: z.string().uuid().optional(),
+    priceOptionId: z.string().uuid().optional(),
+    promotionCode: z.string().trim().max(40).optional(),
+    startDate: calendarDate.optional(),
+    expectedPrice: z.number().int().min(0),
+  })
+  .refine((v) => v.planId || v.priceOptionId, { message: 'Choose a plan', path: ['planId'] });
+
+/**
  * POST /portal/claims — "I paid": the member paid the gym directly. A MoMo Pay / bank payment has a
  * transaction ID; a plain MoMo/Airtel transfer to a number does not, so then the sender's number
  * (and the exact time) is what staff match against the gym's own "You have received…" message.
@@ -1258,8 +1278,14 @@ export const portalClaimSchema = z
     /** When they paid, with the time from the payment message (within the last 30 days). */
     paidAt: z.string({ required_error: 'Enter when you paid' }).datetime({ offset: true, message: 'Enter the date and time from your payment message' }),
     note: optionalText(500),
+    /**
+     * RENEW: part is paid from their credit (preview credit.toThis), `amount` is the rest. The
+     * credit is applied when staff confirm (what they already owe is settled first).
+     */
+    useCredit: z.boolean().default(false),
   })
   .superRefine((v, ctx) => {
+    if (v.useCredit && v.kind !== 'RENEW') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['useCredit'], message: 'Credit is used on a membership' });
     if (v.kind === 'RENEW' && !v.planId && !v.priceOptionId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['planId'], message: 'Choose a plan' });
     if (v.kind === 'BALANCE' && (v.planId || v.priceOptionId)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['planId'], message: 'A balance payment has no plan' });
     if (!v.reference && !v.payerPhone) {

@@ -19,6 +19,7 @@ const S = defineStrings({
     saved: (d: string) => `Showing saved info from ${d}. Pull down to try again.`,
     owe: 'You owe',
     hello: (n: string) => `Hello, ${n}`,
+    plusCredit: (a: string) => `+ ${a} from your credit`,
     dayLeft: 'day left',
     daysLeft: 'days left',
     ended: 'Ended',
@@ -47,6 +48,7 @@ const S = defineStrings({
     saved: (d: string) => `Infos enregistrées du ${d}. Tirez vers le bas pour réessayer.`,
     owe: 'Vous devez',
     hello: (n: string) => `Bonjour, ${n}`,
+    plusCredit: (a: string) => `+ ${a} de votre crédit`,
     dayLeft: 'jour restant',
     daysLeft: 'jours restants',
     ended: 'Terminé le',
@@ -75,6 +77,7 @@ const S = defineStrings({
     saved: (d: string) => `Amakuru yabitswe ku wa ${d}. Kurura hasi wongere ugerageze.`,
     owe: 'Urimo umwenda wa',
     hello: (n: string) => `Muraho, ${n}`,
+    plusCredit: (a: string) => `+ ${a} ku mafaranga wari ufite kuri gym`,
     dayLeft: 'umunsi usigaye',
     daysLeft: 'iminsi isigaye',
     ended: 'Byarangiye ku',
@@ -253,6 +256,11 @@ function ClaimRow({ claim: cl, currency, s }: { claim: PortalClaim; currency: st
             {money(cl.amount, currency)}
             {cl.planName ? ` · ${cl.planName}` : ''}
           </Text>
+          {cl.creditToUse ? (
+            <Text variant="small" muted>
+              {s.plusCredit(money(cl.creditToUse, currency))}
+            </Text>
+          ) : null}
           <Text variant="small" style={{ color }}>
             {s[cl.status]} · {s.sentOn(instantDate(cl.createdAt))}
           </Text>

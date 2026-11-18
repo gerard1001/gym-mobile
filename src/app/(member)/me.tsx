@@ -2,9 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { LanguagePicker } from '@/components/language-picker';
-import { Card, Row, Screen, Text } from '@/components/ui';
+import { Button, Card, Row, Screen, Text } from '@/components/ui';
 import { defineStrings, useStrings } from '@/i18n';
 import { useAuth } from '@/lib/auth';
+import { money } from '@/lib/format';
 import { useMemberMe, usePortalMe } from '@/lib/queries';
 import { formatPhone } from '@/shared';
 import { spacing, useColors } from '@/theme';
@@ -22,6 +23,9 @@ const S = defineStrings({
     signingOut: 'Signing out…',
     signOut: 'Sign out',
     signOutDetail: "You'll need a new code to sign in again",
+    credit: 'Your credit',
+    creditWhat: 'Money you paid the gym that is not on a membership yet. It is used when you renew.',
+    useCredit: 'Renew with it',
   },
   fr: {
     title: 'Moi',
@@ -35,6 +39,9 @@ const S = defineStrings({
     signingOut: 'Déconnexion…',
     signOut: 'Se déconnecter',
     signOutDetail: 'Il faudra un nouveau code pour vous reconnecter',
+    credit: 'Votre crédit',
+    creditWhat: "Argent payé à la salle qui n'est pas encore sur un abonnement. Il sert quand vous renouvelez.",
+    useCredit: 'Renouveler avec',
   },
   rw: {
     title: 'Njye',
@@ -48,6 +55,9 @@ const S = defineStrings({
     signingOut: 'Birimo gusohoka…',
     signOut: 'Sohoka',
     signOutDetail: 'Uzakenera kode nshya kugira ngo wongere winjire',
+    credit: 'Amafaranga ufite kuri gym',
+    creditWhat: 'Amafaranga wishyuye gym ataragera ku ifatabuguzi. Akoreshwa igihe wongereye.',
+    useCredit: 'Ongera uyakoresheje',
   },
 });
 
@@ -71,6 +81,22 @@ export default function Me() {
           <Text variant="heading">{member.fullName}</Text>
           <Text muted>{s.number(member.memberNumber)}</Text>
           <Text muted>{formatPhone(member.phone)}</Text>
+        </Card>
+      ) : null}
+      {portal.data ? (
+        <Card style={{ gap: spacing.xs }}>
+          <Text variant="label" muted>
+            {s.credit}
+          </Text>
+          <Text variant="title" style={{ color: portal.data.credit.available > 0 ? c.success : c.text }}>
+            {money(portal.data.credit.available, portal.data.gym.currency)}
+          </Text>
+          <Text variant="small" muted>
+            {s.creditWhat}
+          </Text>
+          {portal.data.credit.available > 0 && portal.data.canClaim ? (
+            <Button title={s.useCredit} icon="refresh" kind="secondary" onPress={() => router.push('/pay')} style={{ marginTop: spacing.xs }} />
+          ) : null}
         </Card>
       ) : null}
 

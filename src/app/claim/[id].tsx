@@ -17,6 +17,7 @@ const S = defineStrings({
     thisGym: 'this gym',
     renewal: (p: string) => `Renewal${p ? `: ${p}` : ''}`,
     startsOn: (d: string) => `Starts ${d} (the member chose this day)`,
+    plusCredit: (a: string) => `+ ${a} from the member's credit (used when you confirm)`,
     balance: 'Paying what they owe',
     expected: (a: string) => `Expected ${a}: the amount is different`,
     member: (n: string, p: string) => `Member ${n} · ${p}`,
@@ -52,6 +53,7 @@ const S = defineStrings({
     thisGym: 'cette salle',
     renewal: (p: string) => `Renouvellement${p ? ` : ${p}` : ''}`,
     startsOn: (d: string) => `Commence le ${d} (jour choisi par le membre)`,
+    plusCredit: (a: string) => `+ ${a} du crédit du membre (utilisé quand vous confirmez)`,
     balance: 'Paie ce qu’il doit',
     expected: (a: string) => `Attendu ${a} : le montant est différent`,
     member: (n: string, p: string) => `Membre ${n} · ${p}`,
@@ -87,6 +89,7 @@ const S = defineStrings({
     thisGym: 'iyi gym',
     renewal: (p: string) => `Kongera${p ? `: ${p}` : ''}`,
     startsOn: (d: string) => `Ritangira ${d} (umunyamuryango ni we wahisemo)`,
+    plusCredit: (a: string) => `+ ${a} ku mafaranga umunyamuryango afite kuri gym (akoreshwa iyo wemeje)`,
     balance: 'Kwishyura umwenda',
     expected: (a: string) => `Byari byitezwe ${a}: amafaranga aratandukanye`,
     member: (n: string, p: string) => `Umunyamuryango ${n} · ${p}`,
@@ -153,6 +156,9 @@ export default function ClaimScreen() {
           {cl.kind === 'RENEW' ? s.renewal(cl.planName ?? '') : s.balance}
         </Text>
         <Text variant="title">{money(cl.amount, currency)}</Text>
+        {cl.creditToUse ? (
+          <Text style={{ fontWeight: '600' }}>{s.plusCredit(money(cl.creditToUse, currency))}</Text>
+        ) : null}
         {cl.kind === 'RENEW' && cl.startDate ? (
           <Text variant="small" muted>
             {s.startsOn(calendarDate(cl.startDate))}

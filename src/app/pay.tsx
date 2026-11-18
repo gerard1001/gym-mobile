@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { Button, Card, ErrorBox, Field, Loading, Notice, Screen, Text } from '@/components/ui';
 import { StartDate } from '@/components/start-date';
 import { WhenPaid } from '@/components/when-paid';
@@ -20,8 +20,10 @@ import {
   toMinorUnits,
   type GymPaymentDetails,
   type PortalClaim,
+  type PortalCreditRenewal,
   type PortalPlan,
   type PortalPreview,
+  type SaleCreditOutlook,
   type TakenRange,
 } from '@/shared';
 import { radius, spacing, TAP, useColors } from '@/theme';
@@ -69,6 +71,16 @@ const S = defineStrings({
     dial: 'Dial',
     copy: 'Copy',
     copied: 'Copied',
+    useCredit: (a: string) => `Use my credit (${a})`,
+    creditOwed: (a: string) => `${a} pays what you already owe`,
+    creditThis: (a: string) => `${a} goes to this membership`,
+    nothingToPay: 'Nothing to pay: your credit covers it all.',
+    youPay: (a: string) => `You pay ${a}`,
+    creditLeft: (a: string) => `Credit left after: ${a}`,
+    renewWithCredit: 'Renew with my credit',
+    renewNow: 'Your membership is renewed at once. No payment or check by the gym needed.',
+    afterCredit: 'The gym checks your payment, then uses your credit and renews your membership. You’ll get a message.',
+    creditChanged: 'Your credit changed. We updated the amounts, please check them.',
   },
   fr: {
     noAppPay: (g: string) => `${g} ne prend pas les paiements par l'application. Payez à l'accueil.`,
@@ -108,6 +120,16 @@ const S = defineStrings({
     dial: 'Composer',
     copy: 'Copier',
     copied: 'Copié',
+    useCredit: (a: string) => `Utiliser mon crédit (${a})`,
+    creditOwed: (a: string) => `${a} paie ce que vous devez déjà`,
+    creditThis: (a: string) => `${a} va sur cet abonnement`,
+    nothingToPay: 'Rien à payer : votre crédit couvre tout.',
+    youPay: (a: string) => `Vous payez ${a}`,
+    creditLeft: (a: string) => `Crédit restant après : ${a}`,
+    renewWithCredit: 'Renouveler avec mon crédit',
+    renewNow: 'Votre abonnement est renouvelé tout de suite. Aucun paiement ni vérification par la salle.',
+    afterCredit: 'La salle vérifie votre paiement, puis utilise votre crédit et renouvelle votre abonnement. Vous recevrez un message.',
+    creditChanged: 'Votre crédit a changé. Les montants ont été mis à jour, vérifiez-les.',
   },
   rw: {
     noAppPay: (g: string) => `${g} ntiyakira ubwishyu binyuze muri porogaramu. Ishyurira kuri gym.`,
@@ -147,6 +169,16 @@ const S = defineStrings({
     dial: 'Kanda',
     copy: 'Koporora',
     copied: 'Byakoporowe',
+    useCredit: (a: string) => `Koresha amafaranga mfite kuri gym (${a})`,
+    creditOwed: (a: string) => `${a} yishyura umwenda usanzwe ufite`,
+    creditThis: (a: string) => `${a} ajya kuri iri fatabuguzi`,
+    nothingToPay: 'Nta kwishyura: amafaranga ufite kuri gym arahagije.',
+    youPay: (a: string) => `Wishyura ${a}`,
+    creditLeft: (a: string) => `Asigara nyuma: ${a}`,
+    renewWithCredit: 'Ongera ukoresheje amafaranga mfite',
+    renewNow: 'Ubunyamuryango bwawe bwongerwa ako kanya. Nta kwishyura cyangwa kugenzura kwa gym bikenewe.',
+    afterCredit: 'Gym igenzura ubwishyu bwawe, hanyuma igakoresha amafaranga ufite ikongera ubunyamuryango bwawe. Uzabona ubutumwa.',
+    creditChanged: 'Amafaranga ufite kuri gym yahindutse. Twavuguruye imibare, yirebe.',
   },
 });
 type Str = (typeof S)['en'];
@@ -215,7 +247,6 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
     mutationFn: (v: { optionId: string; startDate: string | null }) =>
       api<PortalPreview>('/portal/preview', { body: { priceOptionId: v.optionId, ...(v.startDate ? { startDate: v.startDate } : {}) } }),
     onSuccess: (p, v) => {
-      setAmountText(String(fromMinorUnits(p.price, currency)));
       setCalendar((old) => ({
         ranges: p.takenRanges,
         firstFree: p.firstFreeDate,
@@ -226,9 +257,11 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
   });
   useEffect(() => {
     if (kind === 'RENEW' && optionId) preview.mutate({ optionId, startDate });
-    if (kind === 'BALANCE') setAmountText(String(fromMinorUnits(balance, currency)));
     // Only when the choice changes (preview.mutate is stable enough; re-running on it would loop).
   }, [kind, optionId, startDate]);
+  const repreview = () => {
+    if (optionId) preview.mutate({ optionId, startDate });
+  };
 
   // 409 OVERLAP / 400 startDate from the preview: shown under the date, with the first free day.
   const startError =
@@ -246,11 +279,48 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
       router.replace('/pay-sent');
     },
     onError: (e) => {
+      // The credit changed since the preview (used elsewhere, or now covers it all): show the new numbers.
+      if (isApiError(e) && (e.code === 'NO_CREDIT' || e.code === 'CREDIT_COVERS_ALL')) repreview();
       if (isApiError(e) && e.fieldErrors) {
         setErrors(Object.fromEntries(Object.keys(e.fieldErrors).map((k) => [k, e.field(k) ?? ''])));
       }
     },
   });
+
+  const v = preview.variables;
+  const selected = preview.data && !preview.error && v?.optionId === optionId && v.startDate === startDate ? preview.data : null;
+
+  // Credit: offered when some of it would go to this membership (what they already owe is paid first).
+  const [useCredit, setUseCredit] = useState(true);
+  const credit = kind === 'RENEW' && selected && selected.credit.toThis > 0 ? selected.credit : null;
+  const creditOn = !!credit && useCredit;
+  const coversAll = creditOn && !!selected && credit.toThis >= selected.price;
+  const toPay = kind === 'BALANCE' ? balance : selected ? selected.price - (creditOn ? credit.toThis : 0) : null;
+  // Pre-fill what is left to send whenever it changes (they can still edit it).
+  const [filledFor, setFilledFor] = useState<number | null>(null);
+  if (toPay !== null && toPay !== filledFor) {
+    setFilledFor(toPay);
+    setAmountText(String(fromMinorUnits(toPay, currency)));
+  }
+
+  // Credit covers it all: renewed at once, no claim.
+  const renew = useMutation({
+    mutationFn: () =>
+      api<PortalCreditRenewal>('/portal/renew-with-credit', {
+        body: { priceOptionId: optionId, ...(startDate ? { startDate } : {}), expectedPrice: selected?.price ?? 0 },
+      }),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: keys.portal(memberId) });
+      router.replace({
+        pathname: '/pay-sent',
+        params: { renewed: r.membership.priceOptionName ? `${r.membership.planName} · ${r.membership.priceOptionName}` : r.membership.planName, from: r.membership.startDate, to: r.membership.endDate, left: String(r.creditLeft) },
+      });
+    },
+    onError: (e) => {
+      if (isApiError(e) && (e.code === 'CREDIT_NOT_ENOUGH' || e.code === 'PRICE_CHANGED')) repreview();
+    },
+  });
+  const creditStale = [send.error, renew.error].some((e) => isApiError(e) && ['NO_CREDIT', 'CREDIT_COVERS_ALL', 'CREDIT_NOT_ENOUGH', 'PRICE_CHANGED'].includes(e.code));
 
   const submit = () => {
     const amount = toMinorUnits(amountText, currency);
@@ -264,6 +334,7 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
       payerPhone: payerPhone.trim() || undefined,
       payerName: payerName.trim() || undefined,
       paidAt: paidAt.toISOString(),
+      ...(creditOn ? { useCredit: true } : {}),
     });
     if (!parsed.success) {
       const errs: Record<string, string> = {};
@@ -280,9 +351,6 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
     setErrors({});
     send.mutate(parsed.data);
   };
-
-  const v = preview.variables;
-  const selected = preview.data && !preview.error && v?.optionId === optionId && v.startDate === startDate ? preview.data : null;
 
   return (
     <Screen edges={['bottom']}>
@@ -333,10 +401,25 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
               />
             ) : null}
             {preview.error && !startError ? <ErrorBox message={errorMessage(preview.error)} /> : null}
+            {credit && selected ? (
+              <CreditBox credit={credit} price={selected.price} on={useCredit} onChange={setUseCredit} currency={currency} s={s} />
+            ) : null}
           </View>
         )}
       </Step>
 
+      {creditStale ? <Notice icon="refresh">{s.creditChanged}</Notice> : null}
+
+      {coversAll ? (
+        <>
+          {renew.error && !creditStale ? <ErrorBox message={errorMessage(renew.error)} /> : null}
+          <Button title={s.renewWithCredit} icon="wallet" kind="pop" loading={renew.isPending} onPress={() => renew.mutate()} />
+          <Text variant="small" muted style={{ textAlign: 'center' }}>
+            {s.renewNow}
+          </Text>
+        </>
+      ) : (
+        <PayAndTell>
       {/* 2. How to pay */}
       <Step n={2} title={s.step2}>
         <PayToDetails payTo={payTo} s={s} />
@@ -389,14 +472,65 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
         <WhenPaid value={paidAt} onChange={setPaidAt} error={errors.paidAt} />
       </Step>
 
-      {send.error && !(isApiError(send.error) && send.error.fieldErrors) ? <ErrorBox message={errorMessage(send.error)} /> : null}
+      {send.error && !creditStale && !(isApiError(send.error) && send.error.fieldErrors) ? <ErrorBox message={errorMessage(send.error)} /> : null}
       {Object.keys(errors).length > 0 ? <Notice icon="alert-circle">{s.checkFields}</Notice> : null}
 
       <Button title={s.send} icon="paper-plane" kind="pop" loading={send.isPending} onPress={submit} />
       <Text variant="small" muted style={{ textAlign: 'center' }}>
-        {s.after}
+        {creditOn ? s.afterCredit : s.after}
       </Text>
+        </PayAndTell>
+      )}
     </Screen>
+  );
+}
+
+/** Steps 2 and 3 (pay, then tell the gym), not needed when credit pays for it all. */
+function PayAndTell({ children }: { children: React.ReactNode }) {
+  return <View style={{ gap: spacing.md }}>{children}</View>;
+}
+
+/** "Use my credit": what it pays (older debts first), and what is left to send. */
+function CreditBox({
+  credit,
+  price,
+  on,
+  onChange,
+  currency,
+  s,
+}: {
+  credit: SaleCreditOutlook;
+  price: number;
+  on: boolean;
+  onChange: (on: boolean) => void;
+  currency: string;
+  s: Str;
+}) {
+  const c = useColors();
+  const rest = price - credit.toThis;
+  return (
+    <View style={[styles.credit, { borderColor: on ? c.primary : c.border, backgroundColor: c.surface }]}>
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityState={{ checked: on }}
+        onPress={() => onChange(!on)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: TAP }}
+      >
+        <Ionicons name="wallet" size={22} color={on ? c.primary : c.textMuted} />
+        <Text style={{ flex: 1, fontWeight: '600' }}>{s.useCredit(money(credit.available, currency))}</Text>
+        <Switch value={on} onValueChange={onChange} trackColor={{ true: c.primary }} />
+      </Pressable>
+      {on ? (
+        <View style={{ gap: 2, paddingLeft: 22 + spacing.sm }}>
+          {credit.toAlreadyOwed > 0 ? <Text variant="small" muted>{s.creditOwed(money(credit.toAlreadyOwed, currency))}</Text> : null}
+          <Text variant="small" muted>
+            {s.creditThis(money(credit.toThis, currency))}
+          </Text>
+          <Text style={{ fontWeight: '700', marginTop: spacing.xs }}>{rest > 0 ? s.youPay(money(rest, currency)) : s.nothingToPay}</Text>
+          {credit.left > 0 ? <Text variant="small" muted>{s.creditLeft(money(credit.left, currency))}</Text> : null}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -538,5 +672,6 @@ const styles = StyleSheet.create({
   stepNo: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   choice: { flexGrow: 1, minHeight: TAP, borderRadius: radius.md, borderWidth: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
   plan: { minHeight: TAP + 12, borderRadius: radius.md, borderWidth: 2, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  credit: { borderWidth: 2, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.xs },
   payLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
 });
