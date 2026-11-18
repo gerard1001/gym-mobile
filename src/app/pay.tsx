@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, ErrorBox, Field, Loading, Notice, Screen, Text } from '@/components/ui';
+import { StartDate } from '@/components/start-date';
 import { WhenPaid } from '@/components/when-paid';
 import { api, errorMessage, isApiError } from '@/lib/api';
 import { defineStrings, useStrings } from '@/i18n';
@@ -21,6 +22,7 @@ import {
   type PortalClaim,
   type PortalPlan,
   type PortalPreview,
+  type TakenRange,
 } from '@/shared';
 import { radius, spacing, TAP, useColors } from '@/theme';
 
@@ -204,15 +206,38 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
   const [paidAt, setPaidAt] = useState(() => new Date());
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // null = after the current membership (as before); else the day they chose.
+  const [startDate, setStartDate] = useState<string | null>(null);
+  // From the last successful preview: what they already have and the days they may pick.
+  const [calendar, setCalendar] = useState<{ ranges: TakenRange[]; firstFree: string; latest: string; afterCurrent: string | null } | null>(null);
+
   const preview = useMutation({
-    mutationFn: (priceOptionId: string) => api<PortalPreview>('/portal/preview', { body: { priceOptionId } }),
-    onSuccess: (p) => setAmountText(String(fromMinorUnits(p.price, currency))),
+    mutationFn: (v: { optionId: string; startDate: string | null }) =>
+      api<PortalPreview>('/portal/preview', { body: { priceOptionId: v.optionId, ...(v.startDate ? { startDate: v.startDate } : {}) } }),
+    onSuccess: (p, v) => {
+      setAmountText(String(fromMinorUnits(p.price, currency)));
+      setCalendar((old) => ({
+        ranges: p.takenRanges,
+        firstFree: p.firstFreeDate,
+        latest: p.latestStartDate,
+        afterCurrent: v.startDate ? (old?.afterCurrent ?? null) : p.startDate,
+      }));
+    },
   });
   useEffect(() => {
-    if (kind === 'RENEW' && optionId) preview.mutate(optionId);
+    if (kind === 'RENEW' && optionId) preview.mutate({ optionId, startDate });
     if (kind === 'BALANCE') setAmountText(String(fromMinorUnits(balance, currency)));
     // Only when the choice changes (preview.mutate is stable enough; re-running on it would loop).
-  }, [kind, optionId]);
+  }, [kind, optionId, startDate]);
+
+  // 409 OVERLAP / 400 startDate from the preview: shown under the date, with the first free day.
+  const startError =
+    isApiError(preview.error) && (preview.error.code === 'OVERLAP' || preview.error.field('startDate'))
+      ? preview.error.code === 'OVERLAP'
+        ? errorMessage(preview.error)
+        : (preview.error.field('startDate') ?? null)
+      : null;
+  const overlapFree = isApiError(preview.error) && typeof preview.error.extra.firstFreeDate === 'string' ? preview.error.extra.firstFreeDate : null;
 
   const send = useMutation({
     mutationFn: (body: unknown) => api<PortalClaim>('/portal/claims', { body }),
@@ -232,6 +257,7 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
     const parsed = portalClaimSchema.safeParse({
       kind,
       priceOptionId: kind === 'RENEW' ? (optionId ?? undefined) : undefined,
+      startDate: kind === 'RENEW' && startDate ? startDate : undefined,
       amount: amount ?? 0,
       method,
       reference: reference.trim() || null,
@@ -255,7 +281,8 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
     send.mutate(parsed.data);
   };
 
-  const selected = preview.data && preview.variables === optionId ? preview.data : null;
+  const v = preview.variables;
+  const selected = preview.data && !preview.error && v?.optionId === optionId && v.startDate === startDate ? preview.data : null;
 
   return (
     <Screen edges={['bottom']}>
@@ -294,7 +321,18 @@ function PayForm({ payTo, plans, balance, currency, memberPhone }: { payTo: GymP
                 {selected.discountAmount > 0 ? s.save(money(selected.discountAmount, currency)) : ''}
               </Notice>
             ) : null}
-            {preview.error ? <ErrorBox message={errorMessage(preview.error)} /> : null}
+            {optionId ? (
+              <StartDate
+                value={startDate}
+                onChange={setStartDate}
+                defaultStart={calendar?.afterCurrent ?? null}
+                ranges={calendar?.ranges ?? []}
+                firstFree={overlapFree ?? calendar?.firstFree ?? null}
+                latest={calendar?.latest ?? null}
+                error={startError ?? errors.startDate}
+              />
+            ) : null}
+            {preview.error && !startError ? <ErrorBox message={errorMessage(preview.error)} /> : null}
           </View>
         )}
       </Step>

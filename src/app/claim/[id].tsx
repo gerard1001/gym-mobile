@@ -6,7 +6,7 @@ import { RefreshControl, View } from 'react-native';
 import { Button, Card, ErrorBox, Field, Loading, Notice, Screen, Text } from '@/components/ui';
 import { api, errorMessage, isApiError } from '@/lib/api';
 import { defineStrings, useStrings } from '@/i18n';
-import { dayTime, money } from '@/lib/format';
+import { calendarDate, dayTime, money } from '@/lib/format';
 import { staffKeys, useCan, useClaim, useStaffMe } from '@/lib/queries';
 import { formatPhone, type PaymentClaim } from '@/shared';
 import { spacing, useColors } from '@/theme';
@@ -16,6 +16,7 @@ const S = defineStrings({
     notHere: (g: string) => `This payment is not at ${g}. If it is for another gym, change gym under More.`,
     thisGym: 'this gym',
     renewal: (p: string) => `Renewal${p ? `: ${p}` : ''}`,
+    startsOn: (d: string) => `Starts ${d} (the member chose this day)`,
     balance: 'Paying what they owe',
     expected: (a: string) => `Expected ${a}: the amount is different`,
     member: (n: string, p: string) => `Member ${n} · ${p}`,
@@ -50,6 +51,7 @@ const S = defineStrings({
     notHere: (g: string) => `Ce paiement n'est pas chez ${g}. S'il est pour une autre salle, changez de salle dans Plus.`,
     thisGym: 'cette salle',
     renewal: (p: string) => `Renouvellement${p ? ` : ${p}` : ''}`,
+    startsOn: (d: string) => `Commence le ${d} (jour choisi par le membre)`,
     balance: 'Paie ce qu’il doit',
     expected: (a: string) => `Attendu ${a} : le montant est différent`,
     member: (n: string, p: string) => `Membre ${n} · ${p}`,
@@ -84,6 +86,7 @@ const S = defineStrings({
     notHere: (g: string) => `Ubu bwishyu ntiburi kuri ${g}. Niba ari ubwa gym indi, hindura gym muri Ibindi.`,
     thisGym: 'iyi gym',
     renewal: (p: string) => `Kongera${p ? `: ${p}` : ''}`,
+    startsOn: (d: string) => `Ritangira ${d} (umunyamuryango ni we wahisemo)`,
     balance: 'Kwishyura umwenda',
     expected: (a: string) => `Byari byitezwe ${a}: amafaranga aratandukanye`,
     member: (n: string, p: string) => `Umunyamuryango ${n} · ${p}`,
@@ -150,6 +153,11 @@ export default function ClaimScreen() {
           {cl.kind === 'RENEW' ? s.renewal(cl.planName ?? '') : s.balance}
         </Text>
         <Text variant="title">{money(cl.amount, currency)}</Text>
+        {cl.kind === 'RENEW' && cl.startDate ? (
+          <Text variant="small" muted>
+            {s.startsOn(calendarDate(cl.startDate))}
+          </Text>
+        ) : null}
         {cl.mismatch && cl.expectedAmount !== null ? (
           <Text style={{ color: c.warning, fontWeight: '700' }}>{s.expected(money(cl.expectedAmount, currency))}</Text>
         ) : null}

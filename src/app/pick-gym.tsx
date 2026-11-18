@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { GymLogo } from '@/components/gym-logo';
 import { StatusBadge } from '@/components/status';
 import { Button, ErrorBox, Loading, Screen, Text } from '@/components/ui';
 import { errorMessage } from '@/lib/api';
@@ -76,7 +76,6 @@ export default function PickGym() {
 
 function GymOption({ m, current, busy, disabled, onPress }: { m: MemberMembership; current: boolean; busy: boolean; disabled: boolean; onPress: () => void }) {
   const c = useColors();
-  const accent = m.gym.brandColor ?? c.primary;
   return (
     <Pressable
       accessibilityRole="button"
@@ -88,15 +87,7 @@ function GymOption({ m, current, busy, disabled, onPress }: { m: MemberMembershi
         { backgroundColor: c.surface, borderColor: current ? c.primary : c.border, opacity: pressed ? 0.85 : 1 },
       ]}
     >
-      {m.gym.logoUrl ? (
-        <Image source={{ uri: m.gym.logoUrl }} style={styles.logo} contentFit="cover" />
-      ) : (
-        <View style={[styles.logo, { backgroundColor: accent, alignItems: 'center', justifyContent: 'center' }]}>
-          <Text variant="title" style={{ color: '#fff' }}>
-            {m.gym.name.slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-      )}
+      <GymLogo gym={m.gym} size={56} radius={radius.md} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="heading">{m.gym.name}</Text>
         <StatusBadge status={m.membership.status} />
@@ -118,5 +109,4 @@ function GymOption({ m, current, busy, disabled, onPress }: { m: MemberMembershi
 
 const styles = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderWidth: 2, minHeight: 88 },
-  logo: { width: 56, height: 56, borderRadius: radius.md },
 });

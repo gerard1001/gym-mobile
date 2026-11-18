@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Brightness from 'expo-brightness';
-import { Image } from 'expo-image';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
+import { GymLogo } from '@/components/gym-logo';
 import { StatusBadge } from '@/components/status';
 import { ErrorBox, Loading, Notice, Screen, Text } from '@/components/ui';
 import { errorMessage, isApiError } from '@/lib/api';
@@ -221,22 +221,6 @@ function Countdown({ timing }: { timing: CardTiming }) {
 }
 
 /** The gym's logo, or its first letter on the brand colour (also when the logo fails to load). */
-function GymLogo({ gym, size }: { gym: Card['gym']; size: number }) {
-  const c = useColors();
-  const [failed, setFailed] = useState(false);
-  const box = { width: size, height: size, borderRadius: size / 4 };
-  if (gym.logoUrl && !failed) {
-    return <Image source={{ uri: gym.logoUrl }} style={box} contentFit="cover" onError={() => setFailed(true)} />;
-  }
-  return (
-    <View style={[box, { backgroundColor: gym.brandColor ?? c.primary, alignItems: 'center', justifyContent: 'center' }]}>
-      <Text variant="label" style={{ color: '#fff', fontSize: size * 0.5, lineHeight: size * 0.6 }}>
-        {gym.name.slice(0, 1).toUpperCase()}
-      </Text>
-    </View>
-  );
-}
-
 /** Bottom sheet to choose which gym's card to show. */
 function GymSheet({
   open,

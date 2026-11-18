@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { RefreshControl, StyleSheet, View } from 'react-native';
+import { GymLogo } from '@/components/gym-logo';
 import { StatusBadge, toneColors } from '@/components/status';
 import { Button, Card, ErrorBox, Loading, Notice, Screen, Text } from '@/components/ui';
 import { defineStrings, useStrings } from '@/i18n';
@@ -136,18 +136,9 @@ export default function Home() {
 }
 
 function GymHeader({ gym, name, s }: { gym: PortalMe['gym']; name: string; s: Str }) {
-  const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-      {gym.logoUrl ? (
-        <Image source={{ uri: gym.logoUrl }} style={styles.logo} contentFit="cover" />
-      ) : (
-        <View style={[styles.logo, { backgroundColor: gym.brandColor ?? c.primary, alignItems: 'center', justifyContent: 'center' }]}>
-          <Text variant="heading" style={{ color: '#fff' }}>
-            {gym.name.slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-      )}
+      <GymLogo gym={gym} size={44} radius={radius.md} />
       <View style={{ flex: 1 }}>
         <Text variant="heading" numberOfLines={1}>
           {gym.name}
@@ -301,7 +292,6 @@ function Payments({ data, s }: { data: PortalMe; s: Str }) {
 }
 
 const styles = StyleSheet.create({
-  logo: { width: 44, height: 44, borderRadius: radius.md },
   status: { borderRadius: radius.lg, borderWidth: 2, padding: spacing.lg, gap: spacing.md },
   payment: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, minHeight: 56 },
 });
