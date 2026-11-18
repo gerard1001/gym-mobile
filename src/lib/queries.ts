@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { MeResponse, MemberCalendar, MemberGymEvent, MemberMe, PaymentClaim, Permission, PortalMe, PortalMessage, PortalPlan, PublicGymDetail, PublicGymPost } from '@/shared';
+import type { MeResponse, MemberCalendar, MemberGymEvent, MemberMe, PaymentClaim, Permission, PortalMe, PortalMessage, PortalPlan, PublicGymDetail, PublicGymPost, PublicGymPostCard } from '@/shared';
 import { api } from './api';
 import { useAuth } from './auth';
 
@@ -28,7 +28,16 @@ function usePortal<T>(key: (memberId: string | null) => readonly unknown[], path
 
 export const usePortalMe = () => usePortal<PortalMe>(keys.portalMe, '/portal/me');
 export const useEvents = () => usePortal<MemberGymEvent[]>(keys.events, '/portal/events');
-export const usePosts = () => usePortal<PublicGymPost[]>(keys.posts, '/portal/posts');
+export const usePosts = () => usePortal<PublicGymPostCard[]>(keys.posts, '/portal/posts');
+
+export function usePost(id: string) {
+  const { memberId } = useAuth();
+  return useQuery({
+    queryKey: [...keys.posts(memberId), id],
+    queryFn: () => api<PublicGymPost>(`/portal/posts/${id}`, { memberId }),
+    enabled: !!memberId,
+  });
+}
 export const usePlans = () => usePortal<PortalPlan[]>(keys.plans, '/portal/plans');
 export const useMessages = () => usePortal<PortalMessage[]>(keys.messages, '/portal/messages');
 

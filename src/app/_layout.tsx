@@ -15,9 +15,9 @@ import { useColors } from '@/theme';
 onlineManager.setOnline(true);
 
 const S = defineStrings({
-  en: { claim: 'Payment to confirm', code: 'Enter code', pickGym: 'Choose your gym', pay: 'I paid', messages: 'Messages' },
-  fr: { claim: 'Paiement à confirmer', code: 'Entrez le code', pickGym: 'Choisissez votre salle', pay: "J'ai payé", messages: 'Messages' },
-  rw: { claim: 'Ubwishyu bwo kwemeza', code: 'Andika kode', pickGym: 'Hitamo gym yawe', pay: 'Nishyuye', messages: 'Ubutumwa' },
+  en: { claim: 'Payment to confirm', code: 'Enter code', pickGym: 'Choose your gym', pay: 'I paid', messages: 'Messages', post: 'News' },
+  fr: { claim: 'Paiement à confirmer', code: 'Entrez le code', pickGym: 'Choisissez votre salle', pay: "J'ai payé", messages: 'Messages', post: 'Actualité' },
+  rw: { claim: 'Ubwishyu bwo kwemeza', code: 'Andika kode', pickGym: 'Hitamo gym yawe', pay: 'Nishyuye', messages: 'Ubutumwa', post: 'Amakuru' },
 });
 
 function RootStack() {
@@ -59,6 +59,7 @@ function RootStack() {
         <Stack.Screen name="pay" options={{ title: s.pay }} />
         <Stack.Screen name="pay-sent" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="messages" options={{ title: s.messages }} />
+        <Stack.Screen name="post/[id]" options={{ title: s.post }} />
       </Stack.Protected>
     </Stack>
   );

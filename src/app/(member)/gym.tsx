@@ -2,14 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useMemo } from 'react';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Button, Card, ErrorBox, Screen, Text } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { defineStrings, useStrings } from '@/i18n';
 import { useAuth } from '@/lib/auth';
+import { mediaUrl } from '@/lib/config';
 import { clock, dayTime, instantDate, money } from '@/lib/format';
 import { keys, useCalendar, useCurrentMembership, useEvents, usePortalMe, usePosts, usePublicGym } from '@/lib/queries';
-import type { MemberGymEvent, PublicClassSession, PublicGymPost } from '@/shared';
+import type { MemberGymEvent, PublicClassSession, PublicGymPostCard } from '@/shared';
 import { radius, spacing, useColors } from '@/theme';
 
 const S = defineStrings({
@@ -35,6 +37,7 @@ const S = defineStrings({
     coming: "I'm coming",
     closed: 'Sign-up closed.',
     placesLeft: (n: number, d: string) => `${n} ${n === 1 ? 'place' : 'places'} left · sign up by ${d}`,
+    readMore: 'Read more',
   },
   fr: {
     gym: 'Salle',
@@ -58,6 +61,7 @@ const S = defineStrings({
     coming: 'Je viens',
     closed: 'Inscriptions fermées.',
     placesLeft: (n: number, d: string) => `${n} place${n === 1 ? '' : 's'} · inscription avant le ${d}`,
+    readMore: 'Lire la suite',
   },
   rw: {
     gym: 'Gym',
@@ -81,8 +85,11 @@ const S = defineStrings({
     coming: 'Nzaza',
     closed: 'Kwiyandikisha byafunzwe.',
     placesLeft: (n: number, d: string) => `Hasigaye imyanya ${n} · iyandikishe mbere ya ${d}`,
+    readMore: 'Soma byose',
   },
 });
+
+type Str = (typeof S)['en'];
 
 function monthRange() {
   const d = new Date();
@@ -154,7 +161,7 @@ export default function Gym() {
           posts.data.length === 0 ? (
             <Text muted>{s.noNews}</Text>
           ) : (
-            posts.data.map((p) => <PostCard key={p.id} post={p} />)
+            posts.data.map((p) => <PostCard key={p.id} post={p} s={s} />)
           )
         ) : posts.error ? (
           <ErrorBox message={errorMessage(posts.error)} onRetry={() => void posts.refetch()} />
@@ -292,24 +299,37 @@ function EventCard({ event: e, currency }: { event: MemberGymEvent; currency: st
   );
 }
 
-function PostCard({ post: p }: { post: PublicGymPost }) {
+function PostCard({ post: p, s }: { post: PublicGymPostCard; s: Str }) {
   const c = useColors();
   return (
-    <Card style={{ padding: 0, overflow: 'hidden' }}>
-      {p.images[0] ? <Image source={{ uri: p.images[0].url }} style={{ height: 160 }} contentFit="cover" /> : null}
-      <View style={{ padding: spacing.md, gap: spacing.xs }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-          {p.pinned ? <Ionicons name="pin" size={16} color={c.primary} /> : null}
-          <Text variant="heading" style={{ flex: 1 }}>
-            {p.title}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${p.title}. ${s.readMore}`}
+      onPress={() => router.push({ pathname: '/post/[id]', params: { id: p.id } })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+    >
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        {p.cover ? <Image source={{ uri: mediaUrl(p.cover.url) }} style={{ height: 160 }} contentFit="cover" /> : null}
+        <View style={{ padding: spacing.md, gap: spacing.xs }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            {p.pinned ? <Ionicons name="pin" size={16} color={c.primary} /> : null}
+            <Text variant="heading" style={{ flex: 1 }}>
+              {p.title}
+            </Text>
+          </View>
+          <Text variant="small" muted>
+            {instantDate(p.publishAt ?? p.createdAt)}
           </Text>
+          {p.excerpt ? <Text numberOfLines={4}>{p.excerpt}</Text> : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text variant="label" style={{ color: c.primary }}>
+              {s.readMore}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={c.primary} />
+          </View>
         </View>
-        <Text variant="small" muted>
-          {instantDate(p.publishAt ?? p.createdAt)}
-        </Text>
-        <Text>{p.body}</Text>
-      </View>
-    </Card>
+      </Card>
+    </Pressable>
   );
 }
 

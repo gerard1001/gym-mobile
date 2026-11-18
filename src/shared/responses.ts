@@ -8,6 +8,7 @@
  */
 import type { CalendarDate } from './dates';
 import type { Language } from './languages';
+import type { ContactTopic } from './schemas';
 import type {
   ReminderTrigger,
   MessageChannel,
@@ -154,6 +155,72 @@ export interface MeResponse {
   gymPlan: GymPlanSummary | null;
   /** Gyms the user can switch to; `permissions` is a count. */
   gyms: { id: string; name: string; role: StaffRole; permissions: number }[];
+  /**
+   * Gyms they work at that GymPin stopped (SUSPENDED) or archived (DEACTIVATED), so the app can say
+   * why instead of "no gyms". Deleted gyms are left out. since: null for gyms stopped before 2026-12.
+   */
+  unavailableGyms: { id: string; name: string; status: 'SUSPENDED' | 'DEACTIVATED'; reason: string | null; since: IsoDateTime | null }[];
+}
+
+/** GET /admin/stats (platform admin overview). Gym counts per status; a status with no gyms is absent. */
+export interface AdminStats {
+  gyms: Partial<Record<TenantStatus, number>>;
+  newGymsLast30Days: number;
+  /** Not archived, across all gyms. */
+  members: number;
+  /** Active staff memberships across all gyms. */
+  staff: number;
+  /** Completed payments recorded in the last 30 days, across all gyms. */
+  paymentsLast30Days: number;
+}
+
+/** A message from the public contact form (GET /admin/messages, PATCH /admin/messages/:id). */
+export interface AdminContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  gymName: string | null;
+  topic: ContactTopic;
+  message: string;
+  status: 'NEW' | 'HANDLED';
+  handledAt: IsoDateTime | null;
+  createdAt: IsoDateTime;
+}
+
+/** GET /admin/messages?status=NEW|HANDLED: newest first, at most 200; unread counts all NEW ones. */
+export interface AdminContactMessageList {
+  items: AdminContactMessage[];
+  unread: number;
+}
+
+/** A gym's state as the platform admin manages it (PATCH /admin/tenants/:id and the calls below). */
+export interface AdminGymLifecycle {
+  id: string;
+  name: string;
+  status: TenantStatus;
+  statusReason: string | null;
+  statusChangedAt: IsoDateTime | null;
+  /** A planned stop (owner warned): becomes `status` at pendingStatusAt. */
+  pendingStatus: TenantStatus | null;
+  pendingStatusAt: IsoDateTime | null;
+  pendingReason: string | null;
+  /** Permanent deletion is scheduled for this moment (archived gyms; cancellable until then). */
+  deleteAt: IsoDateTime | null;
+  deletionReason: string | null;
+  /** Deleted: only the name (and GymPin's billing records) remain. */
+  deletedAt: IsoDateTime | null;
+}
+
+/** GET /admin/tenants?status */
+export interface AdminGymRow extends AdminGymLifecycle {
+  email: string;
+  phone: string;
+  currency: string;
+  timezone: string;
+  createdAt: IsoDateTime;
+  owner: { fullName: string; email: string } | null;
+  counts: { members: number; staff: number; payments: number };
 }
 
 /** GET /auth/sessions */
@@ -207,6 +274,8 @@ export interface TenantSettings {
   pushFirst: boolean;
   /** Members without their own language get messages in this one. Default en. */
   defaultLanguage: Language;
+  /** GymPin plans to suspend (SUSPENDED) or close (DEACTIVATED) the gym at `at`: show a banner to staff. */
+  plannedStop: { status: 'SUSPENDED' | 'DEACTIVATED'; at: IsoDateTime; reason: string | null } | null;
   /** How members pay the gym directly (member page); null = not set. */
   paymentDetails: GymPaymentDetails | null;
   logoUrl: string | null;
@@ -323,7 +392,7 @@ export interface PublicGymDetail extends Coordinates {
   /** Classes in the next 7 days. */
   timetable: PublicClassSession[];
   /** Latest 3 public posts (pinned first). */
-  posts: PublicGymPost[];
+  posts: PublicGymPostCard[];
   postsTotal: number;
   /** Next 3 public events. */
   events: PublicGymEvent[];
@@ -354,22 +423,45 @@ export interface PublicClassSession {
   spotsLeft: number | null;
 }
 
-/** A post as visitors see it (plain-text body: render line breaks, never as HTML). */
-export interface PublicGymPost {
+/** A post on a card (lists): title, excerpt and cover, no content. Open it for the article. */
+export interface PublicGymPostCard {
   id: string;
   title: string;
-  body: string;
+  /** About 200 characters of plain text, cut at a word. */
+  excerpt: string;
+  cover: { name: string; url: string } | null;
   visibility: PostVisibility;
   pinned: boolean;
   publishAt: IsoDateTime | null;
   expiresAt: IsoDateTime | null;
-  images: { name: string; url: string }[];
   createdAt: IsoDateTime;
+}
+
+/**
+ * A whole post (GET /public/gyms/:slug/posts/:id, GET /portal/posts/:id). content is clean HTML,
+ * safe to render as is: p, br, h2, h3, strong, em, u, s, a (target="_blank",
+ * rel="noopener noreferrer nofollow"), ul, ol, li, blockquote, hr; images as
+ * <img src="…" data-image="name" alt="…" loading="lazy"> (src made for this reader); videos as
+ * <div data-youtube-video="" data-video="youtube:ID"><iframe src="https://www.youtube-nocookie.com/embed/ID" …></iframe></div>
+ * (or data-vimeo-video / vimeo:ID with player.vimeo.com). text is plain text without images or videos.
+ */
+export interface PublicGymPost extends PublicGymPostCard {
+  content: string;
+  text: string;
+  /** More photos shown with the article (up to 4). */
+  images: { name: string; url: string }[];
+}
+
+/** POST /page/posts/:id/inline-images: put <img data-image="{name}" alt="…"> in the content. */
+export interface PostInlineImage {
+  name: string;
+  /** Show it in the editor now (on load, content images carry their own src). */
+  url: string;
 }
 
 /** GET /public/gyms/:slug/posts?page */
 export interface PublicGymPosts {
-  items: PublicGymPost[];
+  items: PublicGymPostCard[];
   total: number;
   page: number;
   pageSize: number;
@@ -2880,7 +2972,15 @@ export interface GymPageEditor {
 /** DRAFT (no publishAt) · SCHEDULED (publishAt later) · PUBLISHED · EXPIRED (expiresAt passed) · HIDDEN (taken down by GymPin). */
 export type GymPostStatus = 'DRAFT' | 'SCHEDULED' | 'PUBLISHED' | 'EXPIRED' | 'HIDDEN';
 
-/** A post in the editor and on the member page. */
+/** A post card for staff (GET /page/posts) and members (GET /portal/posts). */
+export interface GymPostCard extends PublicGymPostCard {
+  status: GymPostStatus;
+  /** Why GymPin took it down (HIDDEN). */
+  hiddenReason: string | null;
+  updatedAt: IsoDateTime;
+}
+
+/** A whole post in the editor (GET/POST/PATCH /page/posts…) and for a member (GET /portal/posts/:id). */
 export interface GymPostInfo extends PublicGymPost {
   status: GymPostStatus;
   /** Why GymPin took it down (HIDDEN). */
@@ -2890,7 +2990,7 @@ export interface GymPostInfo extends PublicGymPost {
 
 /** GET /page/posts?status */
 export interface GymPostList {
-  items: GymPostInfo[];
+  items: GymPostCard[];
   total: number;
 }
 

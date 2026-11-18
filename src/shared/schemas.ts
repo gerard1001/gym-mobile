@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SAAS_AREAS, SAAS_BILLING_MODES, SAAS_FEATURES, SAAS_INTERVALS, SAAS_PAYMENT_METHODS, SAAS_STATUSES } from './saas';
 import { GYM_AMENITIES, POST_VISIBILITIES } from './gym-page';
 import { LANGUAGES } from './languages';
+import { plainToRichText, RICH_TEXT_MAX, richTextToPlain, sanitizeRichText } from './rich-text';
 import { ASSIGNABLE_ROLES, PERMISSIONS } from './permissions';
 import {
   CLASS_STATUSES,
@@ -217,9 +218,26 @@ export const updateStaffSchema = z
   })
   .partial();
 
+/**
+ * PATCH /admin/tenants/:id. ACTIVE restores the gym (cancels a planned stop or deletion).
+ * SUSPENDED (stopped for now) / DEACTIVATED (archived): now, or at `at` (≤ 90 days; the owner is
+ * warned at once and staff see it coming). notifyOwner: email the owners (default true).
+ */
 export const adminUpdateTenantSchema = z.object({
   status: z.enum(TENANT_STATUSES),
   reason: trimmed(500).min(3, 'Give a reason'),
+  at: z.string().datetime({ offset: true }).nullable().optional(),
+  notifyOwner: z.boolean().default(true),
+});
+/** POST /admin/tenants/:id/deletion: archived gyms only; deleted 30 days later unless cancelled. */
+export const adminScheduleDeletionSchema = z.object({
+  /** The gym's name, typed by the admin. */
+  confirmName: z.string().trim().min(1, 'Type the gym’s name').max(200),
+  reason: trimmed(500).min(3, 'Give a reason'),
+  notifyOwner: z.boolean().default(true),
+});
+export const adminTenantListQuerySchema = z.object({
+  status: z.enum(['all', 'ACTIVE', 'SUSPENDED', 'DEACTIVATED', 'planned', 'deleting', 'deleted']).default('all'),
 });
 
 // ---------- Plans ----------
@@ -1411,6 +1429,7 @@ export const auditListQuerySchema = z.object({
 
 // ---------- Public site ----------
 export const CONTACT_TOPICS = ['GENERAL', 'GYM_SIGNUP', 'SUPPORT', 'PARTNERSHIP'] as const;
+export type ContactTopic = (typeof CONTACT_TOPICS)[number];
 export const CONTACT_TOPIC_LABELS: Record<(typeof CONTACT_TOPICS)[number], string> = {
   GENERAL: 'General question',
   GYM_SIGNUP: 'I want to bring my gym',
@@ -1914,24 +1933,41 @@ export const galleryImageSchema = z.object({ caption: optionalText(160) });
 /** PUT /page/gallery/order: every image id, in the new order. */
 export const galleryOrderSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(100) });
 
+/** Rich text from the editor (HTML): cleaned to the allowlist; it must say something. */
+const postContent = z
+  .string()
+  .max(RICH_TEXT_MAX, `At most ${RICH_TEXT_MAX.toLocaleString('en-US')} characters`)
+  .transform(sanitizeRichText)
+  .refine((html) => richTextToPlain(html).length > 0, 'Write something');
+/** Earlier apps sent plain text as `body`: it becomes paragraphs. */
+const legacyBody = trimmed(5000).min(1, 'Write something');
+
 /**
- * POST /page/posts, PATCH /page/posts/:id. publishAt: when it appears (null = draft; a future time
+ * POST /page/posts, PATCH /page/posts/:id. content: HTML from the editor (p, br, h2, h3, strong,
+ * em, u, s, a, ul, ol, li, blockquote, hr; anything else is removed, links get target/rel). The
+ * response's content is the cleaned HTML. publishAt: when it appears (null = draft; a future time
  * schedules it). expiresAt: when it disappears.
  */
 export const gymPostSchema = z
   .object({
     title: trimmed(160).min(2, 'Give the post a title'),
-    body: trimmed(5000).min(1, 'Write something'),
+    content: postContent.optional(),
+    /** @deprecated Plain text; send content. */
+    body: legacyBody.optional(),
     visibility: z.enum(POST_VISIBILITIES).default('PUBLIC'),
     pinned: z.boolean().default(false),
     publishAt: z.string().datetime({ offset: true }).nullable().default(null),
     expiresAt: z.string().datetime({ offset: true }).nullable().default(null),
   })
-  .refine((v) => !v.publishAt || !v.expiresAt || v.expiresAt > v.publishAt, { path: ['expiresAt'], message: 'Must be after it is published' });
+  .refine((v) => v.content !== undefined || v.body !== undefined, { path: ['content'], message: 'Write something' })
+  .refine((v) => !v.publishAt || !v.expiresAt || v.expiresAt > v.publishAt, { path: ['expiresAt'], message: 'Must be after it is published' })
+  .transform(({ body, content, ...v }) => ({ ...v, content: content ?? plainToRichText(body!) }));
 export const updateGymPostSchema = z
   .object({
     title: trimmed(160).min(2),
-    body: trimmed(5000).min(1),
+    content: postContent,
+    /** @deprecated Plain text; send content. */
+    body: legacyBody,
     visibility: z.enum(POST_VISIBILITIES),
     pinned: z.boolean(),
     publishAt: z.string().datetime({ offset: true }).nullable(),

@@ -126,7 +126,7 @@ function MemberCard({ card, timing, s, onSwitch }: { card: Card; timing: CardTim
 
   const header = (
     <View style={styles.header}>
-      <GymLogo gym={card.gym} size={32} />
+      <GymLogo gym={card.gym} size={32} radius={16} />
       <Text variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>
         {card.gym.name}
       </Text>
@@ -302,7 +302,8 @@ function useBrightScreen() {
 const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.lg, gap: spacing.md, alignItems: 'stretch' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
-  switch: { alignSelf: 'center', borderRadius: 999, paddingVertical: spacing.xs, paddingLeft: spacing.xs, paddingRight: spacing.md, minHeight: 44, justifyContent: 'center' },
+  // The round logo sits the same distance from the pill's top, bottom and left edge (44 - 32) / 2.
+  switch: { alignSelf: 'center', borderRadius: 999, paddingVertical: 6, paddingLeft: 6, paddingRight: spacing.md, minHeight: 44, justifyContent: 'center' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing.md, gap: spacing.xs },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginBottom: spacing.sm },

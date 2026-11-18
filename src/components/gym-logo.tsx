@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/ui';
-import { reachableUrl } from '@/lib/config';
+import { mediaUrl } from '@/lib/config';
 import { useColors } from '@/theme';
 
 type Gym = { name: string; logoUrl?: string | null; brandColor?: string | null };
@@ -12,7 +12,7 @@ export function GymLogo({ gym, size, radius }: { gym: Gym; size: number; radius?
   const c = useColors();
   const [failed, setFailed] = useState<string | null>(null);
   const box = { width: size, height: size, borderRadius: radius ?? size / 4 };
-  const uri = gym.logoUrl ? reachableUrl(gym.logoUrl) : null;
+  const uri = gym.logoUrl ? mediaUrl(gym.logoUrl) : null;
   if (uri && failed !== uri) {
     return (
       <Image

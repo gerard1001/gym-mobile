@@ -30,3 +30,19 @@ export const API_URL = reachableUrl(configured);
 
 /** Give up on a request after this long (slow networks), so the user sees an error and can retry. */
 export const REQUEST_TIMEOUT_MS = 20_000;
+
+/**
+ * The backend sends its own images (logos, post photos) as paths like "/api/public/media/…?sig=…",
+ * relative to the backend, like a web page would use them. The app has no page address to add, so
+ * it adds the backend's. Full links (another server, a CDN) are kept, made reachable in development.
+ */
+export function mediaUrl(raw: string): string {
+  if (raw.startsWith('/')) {
+    try {
+      return new URL(raw, API_URL).toString();
+    } catch {
+      return raw;
+    }
+  }
+  return reachableUrl(raw);
+}
